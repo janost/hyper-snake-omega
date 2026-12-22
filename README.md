@@ -11,7 +11,7 @@
 [![Top language](https://img.shields.io/github/languages/top/janost/hyper-snake-omega?style=for-the-badge&color=ff0055&labelColor=120018)](index.html)
 
 [![ONE FILE](https://img.shields.io/badge/ONE_FILE-index.html-ff0055?style=for-the-badge&labelColor=120018)](index.html)
-[![LINES](https://img.shields.io/badge/LINES-6%2C259-ff5500?style=for-the-badge&labelColor=120018)](index.html)
+[![LINES](https://img.shields.io/badge/LINES-6%2C691-ff5500?style=for-the-badge&labelColor=120018)](index.html)
 [![DEPENDENCIES](https://img.shields.io/badge/DEPENDENCIES-0-00ff66?style=for-the-badge&labelColor=120018)](#-how-to-run-locally)
 [![BUILD STEP](https://img.shields.io/badge/BUILD_STEP-NONE-00ffff?style=for-the-badge&labelColor=120018)](#-how-to-run-locally)
 [![RENDERER](https://img.shields.io/badge/RENDERER-RAW_WEBGL2-ff0055?style=for-the-badge&labelColor=120018)](#-the-fx-pipeline)
@@ -22,7 +22,7 @@
 [![THROTTLE](https://img.shields.io/badge/THROTTLE-FULL_GAS-ffee00?style=for-the-badge&labelColor=120018)](#-100-vibe-coded-zero-breaks-full-gas)
 [![BRAKES](https://img.shields.io/badge/BRAKES-NOT_FITTED-00ffff?style=for-the-badge&labelColor=120018)](#-100-vibe-coded-zero-breaks-full-gas)
 
-[![TROPHIES](https://img.shields.io/badge/TROPHIES-75-ffee00?style=for-the-badge&labelColor=120018)](#-75-persistent-achievements)
+[![TROPHIES](https://img.shields.io/badge/TROPHIES-79-ffee00?style=for-the-badge&labelColor=120018)](#-79-persistent-achievements)
 [![AUDIO](https://img.shields.io/badge/AUDIO-100%25_SYNTHESIZED-bd00ff?style=for-the-badge&labelColor=120018)](#-hardcore-procedural-audio-engine-web-audio-api)
 [![BPM](https://img.shields.io/badge/BPM-150-ff0055?style=for-the-badge&labelColor=120018)](#-hardcore-procedural-audio-engine-web-audio-api)
 [![GRID](https://img.shields.io/badge/GRID-20x20-00ff66?style=for-the-badge&labelColor=120018)](#-it-scales-to-anything-you-throw-at-it)
@@ -85,9 +85,11 @@ Nothing here is a sprite. Nothing here is an MP3. **Every pixel and every sound 
 | 🐲 | **Hydra Core** | 80 | MYTHOLOGICAL | **Grows two more heads for 6 seconds.** Everything within 3 tiles either side of you gets eaten as you pass. |
 | ⏱️ | **Chrono Core** | 70 | ILLEGAL | **The world drops to half speed for 5 seconds.** Combo window, fuses, bosses, the music, all of it. |
 | ☄️ | **Meteor Core** | 120 | EXTINCTION LEVEL | **Seven meteors come down across the board**, each one leaving a fresh core in its crater. Bosses do not enjoy it. |
+| 🔓 | **Jailbreak Core** | 50 | CONTAINMENT FAILURE | **The walls come down for 9 seconds** and the whole browser window is the board. Eat the interface. |
+| 👁️ | **Dimension Core** | 90 | UNREAL | **Rips the universe open** and drops you into another one for 9 seconds. Everything pays double in there. |
 | Ω | **Omega Core** | 250 | END OF ALL THINGS | Rare, 5-second fuse, cycles the whole rainbow. **Detonates every other core on the board at once.** The big red button. |
 
-Specials don't wait for you. Each one wears a **lifetime ring** that drains clockwise, blinks for its last two seconds, then the core decays and something new spawns elsewhere. The bigger the payout, the shorter the fuse: star 9s, chrono and laser 8s, hydra 7.5s, nuke 7s, meteor 6.5s, singularity 6s. Hydra, chrono, meteor and omega each show up at most once every 20 seconds.
+Specials don't wait for you. Each one wears a **lifetime ring** that drains clockwise, blinks for its last two seconds, then the core decays and something new spawns elsewhere. The bigger the payout, the shorter the fuse: star 9s, chrono and laser 8s, hydra 7.5s, nuke 7s, meteor 6.5s, singularity 6s. Hydra, chrono, meteor, dimension and omega each show up at most once every 20 seconds, jailbreak every 40.
 
 ### ⛓️ CHAIN REACTIONS
 
@@ -166,6 +168,24 @@ Every sector brings more of all of it, and everything moves faster.
 
 ---
 
+## 🔓 JAILBREAK
+
+<img src="screenshots/webgl2/jailbreak.webp" alt="The snake outside the board, halfway through eating the page title: only HYPE and ULARITY are left of HYPER SNAKE SINGULARITY, and several HUD boxes are gone" width="100%">
+
+The board has walls. The web page doesn't.
+
+Eat the padlock and the snake climbs out into the actual page. The title is edible, one letter at a time. So is the score box. So are your trophies. Every bite counts towards your streak, and going off one side of the window brings you back on the other. After nine seconds you get yanked back in and the page puts itself back together.
+
+---
+
+## 👁️ DIMENSIONS
+
+<img src="screenshots/webgl2/dimensions.webp" alt="Five versions of the same board: a green 1997 phone LCD, live text characters, an inked comic book, a thermal camera and a blueprint, plus the moment one opens around the snake's head" width="100%">
+
+A circle opens around your head and the whole universe is drawn some other way: a **1997** phone screen (complete with ringtone), **the code** as live text, **issue #1** of the comic, **thermal**, or the **blueprint**. It's the same game underneath, running live, and everything pays double until it closes.
+
+---
+
 ## 🌀 PORTALS
 
 <img src="screenshots/webgl2/rivals.webp" alt="Three rival snakes, green, orange and magenta, hunting the same cores as the player's rainbow snake" width="100%">
@@ -235,11 +255,11 @@ For six seconds (twelve, if you're good) you are not playing snake. You are a ra
 
 ---
 
-## 🏆 75 PERSISTENT ACHIEVEMENTS
+## 🏆 79 PERSISTENT ACHIEVEMENTS
 
 Tracked live in the cyber-sidebar and saved across sessions via `localStorage`. The unlocks themselves are permanent. The ones marked **per run** have to be earned inside a single life and their counters reset the moment you respawn; the ones marked **lifetime** tally across every run you have ever played.
 
-Seventy-four of them are earnable. The seventy-fifth is what you get for taking the other seventy-four.
+Seventy-eight of them are earnable. The seventy-ninth is what you get for taking the other seventy-eight.
 
 - 🩸 **FIRST BLOOD** — Devour your first cyber-matter core.
 - ⚡ **HYPER VELOCITY** — Reach a 5x combo streak.
@@ -315,6 +335,10 @@ Seventy-four of them are earnable. The seventy-fifth is what you get for taking 
 - 🦅 **APEX PREDATOR** — Eliminate 5 rival snakes, **per run**.
 - 🌀 **THINKING WITH HOLES** — Go through 5 portals, **per run**.
 - ⏪ **DEJA VU** — Take a death back.
+- 🔓 **JAILBREAK** — Get out of the board.
+- 🔤 **EAT YOUR WORDS** — Eat the entire title in one jailbreak.
+- 👁️ **DIMENSION HOPPER** — See all five dimensions.
+- 📸 **DIED DOING THIS** — Save a poster of your own death.
 - 🏆 **SINGULARITY COMPLETE** — Unlock every other trophy.
 
 ---
@@ -393,6 +417,11 @@ On top of that:
 
 <img src="screenshots/webgl2/shatter.webp" alt="Death: the entire screen cracked into shards of glass, each showing its own displaced piece of the explosion" width="100%">
 
+- **The game has opinions** about how you died, and it shares them.
+- **S on the results screen saves a poster**: your last moment, your rank, your numbers and your insult. It goes straight to a file and nothing gets uploaded.
+
+<img src="screenshots/webgl2/poster.webp" alt="A saved poster: rank SS, 162,480 points, killed by a wall, with the caption The wall was there the whole time" width="50%">
+
 - **Every death gets a replay.** The last few seconds loop behind your results in slow motion, from a camera swinging round the board.
 
 <img src="screenshots/webgl2/killcam.webp" alt="The results screen with the rank and stats over a slow-motion replay of the final seconds, seen from a low swinging camera" width="100%">
@@ -415,7 +444,7 @@ Same machine (Radeon Vega integrated graphics, 1080p, vsync off), before and aft
 
 No design doc. No sprint board. No tickets. No stand-up. No architecture review. No "let's circle back on the particle budget."
 
-I sat down, put the throttle on the floor and never lifted off it. The synth engine, the shader stack, the gravity wells, the boss brains, the 75-trophy tracker, the gamepad rumble curves, all of it got built in one continuous full-gas run on vibes alone. When something felt like it should exist, it went in. When it felt slow, it got faster. That was the entire process.
+I sat down, put the throttle on the floor and never lifted off it. The synth engine, the shader stack, the gravity wells, the boss brains, the 79-trophy tracker, the gamepad rumble curves, all of it got built in one continuous full-gas run on vibes alone. When something felt like it should exist, it went in. When it felt slow, it got faster. That was the entire process.
 
 The whole thing is still one file. That was never the plan, it just never stopped being true.
 
