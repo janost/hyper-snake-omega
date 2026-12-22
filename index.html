@@ -170,10 +170,6 @@
       white-space: nowrap;
       text-transform: uppercase;
       text-align: center;
-      background: linear-gradient(180deg, #fff 0%, var(--neon-yellow) 25%, var(--neon-pink) 60%, var(--neon-cyan) 100%);
-      -webkit-background-clip: text;
-      background-clip: text;
-      -webkit-text-fill-color: transparent;
       filter: drop-shadow(0 0 18px #ff0055) drop-shadow(0 0 40px #00ffff);
       animation: hyperFlicker 0.4s infinite alternate;
       will-change: transform;
@@ -182,6 +178,29 @@
       line-height: 1.2;
       padding: 0.06em 0;
     }
+
+    /* Each letter carries its own gradient: they get eaten one by one. */
+    .title-banner span {
+      display: inline-block;
+      background: linear-gradient(180deg, #fff 0%, var(--neon-yellow) 25%, var(--neon-pink) 60%, var(--neon-cyan) 100%);
+      -webkit-background-clip: text;
+      background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+
+    /* Jailbreak: the world comes to the front and the page is on the menu. The
+       canvas is mostly black, so screening it leaves the page readable underneath. */
+    body.jailbreak #gl { z-index: 20; mix-blend-mode: screen; }
+    body.jailbreak .title-banner { animation: none; }
+    .title-banner span,
+    .hud-cell,
+    .achieve-card { transition: transform 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.5), opacity 0.2s; }
+    body.jailbreak .title-banner span,
+    body.jailbreak .hud-cell,
+    body.jailbreak .achieve-card { transform: scale(0.94); opacity: 1; }
+    body .title-banner span.eaten,
+    body .hud-cell.eaten,
+    body .achieve-card.eaten { transform: scale(0) rotate(70deg); opacity: 0; }
 
     @keyframes hyperFlicker {
       0% { transform: skewX(-3deg) scale(1.02); }
@@ -798,6 +817,9 @@
       teal: col('#00ffc8'), ice: col('#9fd8ff'), ember: col('#ff9a00')
     };
 
+    // Past white. Nothing else on the board gets this bright.
+    const GLARING = { r: 2.6, g: 2.6, b: 2.6, css: '#ffffff' };
+
     const HUES = Array.from({ length: 360 }, (_, h) => {
       const channel = n => {
         const k = (n + h / 30) % 12;
@@ -987,7 +1009,15 @@
       }
     }
 
+    // What a phone would make of it: one voice, no drums, no taste.
+    const RINGTONE = [77, 0, 77, 80, 0, 77, 84, 0, 82, 80, 0, 77, 75, 0, 72, 0, 77, 0, 80, 84, 0, 89, 87, 0, 84, 82, 80, 0, 77, 0, 0, 0];
+
     function playStep(step, t) {
+      if (dimension && dimension.id === 1) {
+        const n = RINGTONE[step % 32];
+        if (n) tone('square', midi(n), midi(n), t, 0.085, 0.1, synthBus);
+        return;
+      }
       const heat = musicHeat();
       const beat = step % 16;
       const bar = Math.floor(step / 16) % 4;
@@ -1295,6 +1325,10 @@
       { id: 'apex_predator', icon: '🦅', title: 'APEX PREDATOR', desc: 'Eliminate 5 rival snakes in one run' },
       { id: 'portals', icon: '🌀', title: 'THINKING WITH HOLES', desc: 'Go through 5 portals in one run' },
       { id: 'dejavu', icon: '⏪', title: 'DEJA VU', desc: 'Take a death back' },
+      { id: 'jailbreak', icon: '🔓', title: 'JAILBREAK', desc: 'Get out of the board' },
+      { id: 'title_eater', icon: '🔤', title: 'EAT YOUR WORDS', desc: 'Eat the entire title in one jailbreak' },
+      { id: 'hopper', icon: '👁️', title: 'DIMENSION HOPPER', desc: 'See all five dimensions' },
+      { id: 'poster', icon: '📸', title: 'DIED DOING THIS', desc: 'Save a poster of your own death' },
       { id: 'omniscient', icon: '🏆', title: 'SINGULARITY COMPLETE', desc: 'Unlock every other trophy' }
     ];
 
@@ -1424,6 +1458,8 @@
       hydra:     { points: 80,  ttl: 7500, dmg: 2,  charge: 6,  weight: 9,  color: C.teal,   glyph: 4 },
       chrono:    { points: 70,  ttl: 8000, dmg: 2,  charge: 6,  weight: 7,  color: C.ice,    glyph: 5 },
       meteor:    { points: 120, ttl: 6500, dmg: 3,  charge: 6,  weight: 7,  color: C.orange, glyph: 6 },
+      dimension: { points: 90,  ttl: 8000, dmg: 2,  charge: 6,  weight: 7,  color: C.pink,   glyph: 9 },
+      jailbreak: { points: 50,  ttl: 8000, dmg: 2,  charge: 6,  weight: 5,  color: C.white,  glyph: 8 },
       omega:     { points: 250, ttl: 5000, dmg: 10, charge: 10, weight: 4,  color: null,     glyph: 7 }
     };
     const FOOD_TYPES = Object.keys(FOOD);
@@ -1431,8 +1467,9 @@
     // These feed on core count, so left to the dice alone they snowball: a meteor
     // storm drops enough cores to roll the next one. Each shows up at most once per
     // cooldown; a roll that lands on one too early becomes a plain core.
-    const RARE_FOODS = ['hydra', 'chrono', 'meteor', 'omega'];
+    const RARE_FOODS = ['hydra', 'chrono', 'meteor', 'omega', 'dimension', 'jailbreak'];
     const RARE_COOLDOWN_MS = 20000;
+    const JAILBREAK_COOLDOWN_MS = 40000;
     const BALANCED_DIET = ['normal', 'super', 'laser', 'nuke', 'blackhole'];
     const FOOD_WARN_MS = 2000;      // the last stretch of a lifetime blinks
     const FOOD_CAP = 5;
@@ -1568,6 +1605,24 @@
     const REWIND_TICKS = 34;
     const REWIND_MS = 1300;        // real time it takes to play them back
 
+    // Jailbreak: the walls come down and the whole browser window is the board. The
+    // interface is food.
+    const BREAKOUT_MS = 9000;
+    const TREATS = [
+      { select: '.title-banner span', points: 100 },
+      { select: '.hud-cell', points: 250 },
+      { select: '.achieve-card', points: 150 }
+    ];
+
+    // Dimensions: other ways of seeing the same game, worth double while they last.
+    // The order matters, the shader knows them by number (from 1).
+    const DIMENSION_MS = 9000;
+    const DIMENSION_MULT = 2;
+    const DIMENSIONS = [
+      { name: '1997', color: C.lime }, { name: 'THE CODE', color: C.lime }, { name: 'ISSUE #1', color: C.yellow },
+      { name: 'THERMAL', color: C.orange }, { name: 'BLUEPRINT', color: C.ice }
+    ];
+
     // Bosses
     const FIRST_BOSS_AT = 18;       // cores eaten
     const BOSS_WARN_MS = 2200;
@@ -1644,6 +1699,11 @@
     let past = [];       // snapshots, oldest first
     let rewind = null;   // { from, left } while time is running backwards
     let dejavuSpent = false;
+    // { left, x0, y0, x1, y1, treats } while the snake is loose in the page.
+    let breakout = null;
+    let dimension = null;    // { id, left }
+    let lastDimension = 0;
+    let roast = '';
     // Set while the scene is being drawn from a snapshot: { t, lag }.
     let replay = null;
     let replayAt = 0;
@@ -1686,7 +1746,7 @@
     function newRun() {
       return {
         cores: 0, nukes: 0, blackholes: 0, lasers: 0, fevers: 0, warps: 0, feverMs: 0,
-        bosses: 0, dodges: 0, mutations: 0, seekers: 0, monoliths: 0, breaches: 0, rivals: 0, portals: 0, chronos: 0, hydraEats: 0, maxCombo: 0, maxChain: 0, maxLength: START_LENGTH,
+        bosses: 0, dodges: 0, mutations: 0, seekers: 0, monoliths: 0, breaches: 0, rivals: 0, portals: 0, treats: 0, chronos: 0, hydraEats: 0, maxCombo: 0, maxChain: 0, maxLength: START_LENGTH,
         eaten: new Set(), corners: new Set(), straight: 0, killer: ''
       };
     }
@@ -1736,7 +1796,7 @@
       shatter: 0, impactX: VIEW / 2, impactY: VIEW / 2
     };
     // Smoothed 0..1 versions of the big game states, for the shaders.
-    const mood = { fever: 0, boss: 0, chrono: 0, hold: 0, dead: 0, heat: 0 };
+    const mood = { fever: 0, boss: 0, chrono: 0, hold: 0, dead: 0, heat: 0, loose: 0, wipe: 0 };
 
     let timeScale = 1;
     let hitStop = 0;              // real ms of near-freeze left
@@ -1985,6 +2045,8 @@
       past = [];
       rewind = null;
       dejavuSpent = false;
+      endBreakout();
+      dimension = null;
       magnetAt = stormAt = 0;
       airTiles = 0;
       landing = false;
@@ -2068,7 +2130,11 @@
     function rollFoodType() {
       let roll = Math.random() * FOOD_WEIGHT_TOTAL;
       const type = FOOD_TYPES.find(t => (roll -= FOOD[t].weight) < 0) || 'normal';
-      return clock < (rareReadyAt[type] || 0) ? 'normal' : type;
+      if (clock < (rareReadyAt[type] || 0)) return 'normal';
+      // These two happen in the renderer or around it, and one thing at a time.
+      if (type === 'dimension' && (lowGraphics || dimension)) return 'normal';
+      if (type === 'jailbreak' && (lowGraphics || breakout || boss || bossDueAt || breach)) return 'normal';
+      return type;
     }
 
     // Drops a core at `cell`, or anywhere free when it's omitted or taken.
@@ -2080,7 +2146,7 @@
       }
       const at = cell || freeCell();
       if (!at) return;
-      if (RARE_FOODS.includes(type)) rareReadyAt[type] = clock + RARE_COOLDOWN_MS;
+      if (RARE_FOODS.includes(type)) rareReadyAt[type] = clock + (type === 'jailbreak' ? JAILBREAK_COOLDOWN_MS : RARE_COOLDOWN_MS);
       foods.push({ x: at.x, y: at.y, type, phase: Math.random() * Math.PI * 2, born: clock, slideX: 0, slideY: 0 });
       burst(tileCentre(at.x), tileCentre(at.y), 26, [foodColor(type), C.white], 0.4);
     }
@@ -2113,7 +2179,8 @@
       if (feverActive) return null;
       let x = snake[0].x + dir.x;
       let y = snake[0].y + dir.y;
-      if (!onBoard(x, y)) return 'WALL IMPACT FATALITY';
+      if (breakout) ({ x, y } = wrapLoose(x, y));
+      else if (!onBoard(x, y)) return 'WALL IMPACT FATALITY';
       const flying = airTiles > 0;
       const exit = !flying && portalExit({ x, y });
       if (exit) ({ x, y } = exit);
@@ -2191,7 +2258,9 @@
       let head = { x: old.x + direction.x, y: old.y + direction.y };
 
       // Only reachable during Fever: otherwise crashReason stops the tick first.
-      if (!onBoard(head.x, head.y)) {
+      if (breakout) {
+        Object.assign(head, wrapLoose(head.x, head.y));
+      } else if (!onBoard(head.x, head.y)) {
         const exitX = tileCentre(head.x), exitY = tileCentre(head.y);
         head.x = (head.x + TILES) % TILES;
         head.y = (head.y + TILES) % TILES;
@@ -2225,6 +2294,7 @@
         return;
       }
 
+      if (breakout) nibble(head);
       const slam = landing;
       if (slam) groundSlam(head);
       if (boss && feverActive) ramBoss(head);
@@ -2245,9 +2315,12 @@
         cores.sort((a, b) => sameCell(b, head) - sameCell(a, head));
         tailGhost = null;
         bite(cores);
+      } else if (breakout && breakout.grew) {
+        tailGhost = null;
       } else {
         snake.pop();
       }
+      if (breakout) breakout.grew = false;
       run.maxLength = Math.max(run.maxLength, snake.length);
       unlockReached(LENGTH_TROPHIES, snake.length);
     }
@@ -2288,6 +2361,126 @@
       portals = { a, b, born: clock };
       sfx('portal');
       [[a, C.blue], [b, C.orange]].forEach(([p, color]) => wave(tileCentre(p.x), tileCentre(p.y), color, 200));
+    }
+
+    /* --- Jailbreak --------------------------------------------------------------- */
+    // The window, measured in tiles around the board. Only lines up with what's on
+    // screen from the flat camera, which is why a breakout forces it.
+    function startBreakout() {
+      if (breakout || lowGraphics) return;
+      unlockAchievement('jailbreak');
+      const tile = GRID * view.scale;
+      const left = view.x - VIEW / 2 * view.scale, top = view.y - VIEW / 2 * view.scale;
+      const cellRect = el => {
+        const r = el.getBoundingClientRect();
+        return { x0: (r.left - left) / tile, y0: (r.top - top) / tile, x1: (r.right - left) / tile, y1: (r.bottom - top) / tile };
+      };
+      const list = $('achieve-list').getBoundingClientRect();
+      const treats = TREATS.flatMap(kind => [...document.querySelectorAll(kind.select)].map(el => ({ el, points: kind.points, ...cellRect(el) })))
+        .filter(t => t.x1 > t.x0 && (!t.el.closest('#achieve-list')
+          || (t.el.getBoundingClientRect().top >= list.top - 4 && t.el.getBoundingClientRect().bottom <= list.bottom + 4)));
+      breakout = {
+        left: BREAKOUT_MS, treats, letters: treats.filter(t => t.points === TREATS[0].points).length, grew: false,
+        x0: Math.min(0, Math.ceil(-left / tile)), y0: Math.min(0, Math.ceil(-top / tile)),
+        x1: Math.max(TILES - 1, Math.floor((window.innerWidth - left) / tile) - 1),
+        y1: Math.max(TILES - 1, Math.floor((window.innerHeight - top) / tile) - 1)
+      };
+      document.body.classList.add('jailbreak');
+    }
+
+    // Off one side of the window and back on at the other.
+    function wrapLoose(x, y) {
+      const b = breakout;
+      return { x: x < b.x0 ? b.x1 : x > b.x1 ? b.x0 : x, y: y < b.y0 ? b.y1 : y > b.y1 ? b.y0 : y };
+    }
+
+    // Eats whatever part of the page the head just landed on.
+    function nibble(head) {
+      const hx = head.x + 0.5, hy = head.y + 0.5;
+      const eaten = breakout.treats.filter(t => hx > t.x0 - 0.35 && hx < t.x1 + 0.35 && hy > t.y0 - 0.45 && hy < t.y1 + 0.45);
+      if (!eaten.length) return;
+      breakout.treats = breakout.treats.filter(t => !eaten.includes(t));
+      combo++;
+      run.maxCombo = Math.max(run.maxCombo, combo);
+      lastEatAt = clock;
+      eatPulse = 0;
+      extendFever();
+      breakout.grew = true;
+      const x = tileCentre(head.x), y = tileCentre(head.y);
+      eaten.forEach(t => {
+        t.el.classList.add('eaten');
+        run.treats++;
+        const pts = Math.round(t.points * multiplier());
+        addScore(pts);
+        burst(x, y, 60, [C.yellow, C.white, C.pink]);
+      });
+      wave(x, y, C.yellow, 150);
+      sfx('star', combo);
+      punch({ shake: 12 });
+      if (!breakout.treats.some(t => t.points === TREATS[0].points) && breakout.letters) unlockAchievement('title_eater');
+    }
+
+    // Time's up: yanked back onto the board, body trailing in after the head.
+    function recapture() {
+      const h = snake[0];
+      endBreakout();
+      if (onBoard(h.x, h.y)) return;
+      // Somewhere with room to react, facing the open side.
+      const room = (c, d) => {
+        let n = 0;
+        while (n < 8 && onBoard(c.x + d.x * (n + 1), c.y + d.y * (n + 1)) && !occupied[(c.y + d.y * (n + 1)) * TILES + c.x + d.x * (n + 1)]) n++;
+        return n;
+      };
+      let best = null;
+      for (let i = 0; i < 40; i++) {
+        const c = freeCell();
+        if (!c) break;
+        for (const d of DIRS) {
+          const n = room(c, d);
+          if (!best || n > best.n) best = { c, d, n };
+        }
+      }
+      if (!best) return;
+      tailGhost = snake[snake.length - 1];
+      snake.unshift({ x: best.c.x, y: best.c.y, via: { x: h.x, y: h.y } });
+      snake.pop();
+      direction = best.d;
+      turnQueue.length = 0;
+      airTiles = 0;
+      landing = false;
+      tickAcc = 0;
+      slowMo = Math.max(slowMo, 600);
+      const x = tileCentre(best.c.x), y = tileCentre(best.c.y);
+      sfx('portal');
+      scream('🔒 RECAPTURED 🔒', C.white, 900);
+      wave(x, y, C.yellow, 300);
+      burst(x, y, 90, [C.yellow, C.white]);
+    }
+
+    // Puts the page back together.
+    function endBreakout() {
+      if (!breakout) return;
+      breakout = null;
+      document.body.classList.remove('jailbreak');
+      setTimeout(() => {
+        if (!breakout) document.querySelectorAll('.eaten').forEach(el => el.classList.remove('eaten'));
+      }, 700);
+    }
+
+    /* --- Last words ---------------------------------------------------------------- */
+    const ROASTS = {
+      WALL: ['The wall was there the whole time.', 'Walls 1, you 0.', 'It did not move. You did.', 'Bold strategy. Straight into it.', 'The board has four of those. You found one.'],
+      OUROBOROS: ['You are what you eat.', 'Betrayed by your own success.', 'Tastes like regret.', 'The call was coming from inside the snake.'],
+      DEVOURED: ['It was in the way of your face.', 'The health bar was a hint.', 'You were the snack.', 'It has a name. It earned it.'],
+      IMPALED: ['It glows. It is tall. It has a ring around it.', 'There is a jump button.', 'Hard to miss. You did not miss.'],
+      HUNTED: ['It moves at half your speed.', 'It just wanted a hug.', 'You flew into the one thing chasing you.'],
+      CUT: ['Outplayed by forty lines of code.', 'It is telling its friends.', 'That one learned to play this morning.'],
+      SWALLOWED: ['There was a siren. And arrows.', 'Two and a half seconds of warning.', 'Technically, you were food.', 'It did not even notice.']
+    };
+
+    function roastFor(why) {
+      const lines = ROASTS[why.split(' ')[0]] || ['Impressive, in a way.'];
+      return lines[Math.floor(Math.random() * lines.length)];
     }
 
     /* --- The past ------------------------------------------------------------- */
@@ -2343,6 +2536,7 @@
       past.length = at;
       remember();
       rewind = null;
+      if (!breakout && !onBoard(snake[0].x, snake[0].y)) recapture();
       tickAcc = 0;
       lastEatAt = clock;
       dodgeReadyAt = clock;
@@ -2423,6 +2617,8 @@
         return;
       }
       gameOver = true;
+      endBreakout();
+      roast = roastFor(why);
       hold = null;
       chronoLeft = hydraLeft = 0;
       deadFor = 0;
@@ -2500,7 +2696,7 @@
       });
       run.maxChain = Math.max(run.maxChain, chain.links + 1);
       chargeFever(FOOD[cores[0].type].charge + chain.links * FEVER_PER_LINK);
-      addScore(Math.round(chain.points * (mutations.has('midas') ? MIDAS_MULT : 1)));
+      addScore(Math.round(chain.points * (mutations.has('midas') ? MIDAS_MULT : 1) * (dimension ? DIMENSION_MULT : 1)));
 
       // Callouts go last so they win the screamer over whatever the chain shouted
       // on the way through.
@@ -2604,7 +2800,7 @@
     const LABELS = {
       normal: '', super: '⭐ HYPER STAR ', laser: '⚡ CROSS-BEAM ', nuke: '☢️ NUCLEAR OVERKILL ',
       blackhole: '🌌 BLACK HOLE ', hydra: '🐲 HYDRA ', chrono: '⏱️ TIME STOP ', meteor: '☄️ METEOR STORM ',
-      omega: 'Ω OMEGA PROTOCOL '
+      omega: 'Ω OMEGA PROTOCOL ', dimension: '👁️ DIMENSION SHIFT ', jailbreak: '🔓 JAILBREAK '
     };
 
     // What each core does to the board. Returns the cores it sets off, if any.
@@ -2647,6 +2843,20 @@
           const cell = freeCell();
           if (cell) meteors.push({ x: cell.x, y: cell.y, at: clock + i * 170 });
         }
+      },
+      dimension() {
+        // Never the same one twice running.
+        lastDimension = 1 + (lastDimension + Math.floor(Math.random() * (DIMENSIONS.length - 1))) % DIMENSIONS.length;
+        dimension = { id: lastDimension, left: DIMENSION_MS };
+        const { name, color } = DIMENSIONS[lastDimension - 1];
+        scream(`👁️ ${name} 👁️`, color, 1400);
+        announce(name);
+        stats.dimensions = { ...stats.dimensions, [lastDimension]: true };
+        saveStats();
+        if (Object.keys(stats.dimensions).length === DIMENSIONS.length) unlockAchievement('hopper');
+      },
+      jailbreak() {
+        startBreakout();
       },
       omega() {
         unlockAchievement('omega');
@@ -2741,6 +2951,23 @@
         burst(x, y, 180, [C.orange, C.yellow, C.white], 1.2);
         wave(x, y, C.orange, 320);
       },
+      dimension(x, y) {
+        sfx('chrono');
+        sfx('fever');
+        punch({ zoom: 1.12, aberration: 8 });
+        rumble(500, 0.6, 0.4);
+        wave(x, y, C.pink, 500);
+      },
+      jailbreak(x, y) {
+        sfx('glass');
+        sfx('mutate');
+        scream('🔓 EAT THE INTERFACE 🔓', C.yellow, 1900);
+        announce('Jailbreak. Eat the interface');
+        punch({ shake: 30, zoom: 1.12, aberration: 8, glitch: 0.6 });
+        rumble(700, 1, 0.8);
+        burst(x, y, 260, [C.yellow, C.white, C.pink], 1.6);
+        wave(x, y, C.yellow, 800);
+      },
       omega(x, y) {
         sfx('omega');
         scream('Ω OMEGA PROTOCOL Ω', C.white, 1200);
@@ -2769,7 +2996,7 @@
         for (let i = 0; i < steps; i++) {
           const nx = f.x + Math.sign(head.x - f.x);
           const ny = f.y + Math.sign(head.y - f.y);
-          if (occupied[ny * TILES + nx]) break;
+          if (!onBoard(nx, ny) || occupied[ny * TILES + nx]) break;
           occupied[f.y * TILES + f.x] = 0;
           occupied[ny * TILES + nx] = 1;
           f.x = nx;
@@ -2867,7 +3094,7 @@
       const dx = h.x - k.x, dy = h.y - k.y;
       const alongX = { x: Math.sign(dx), y: 0 }, alongY = { x: 0, y: Math.sign(dy) };
       const ways = (Math.abs(dx) >= Math.abs(dy) ? [alongX, alongY] : [alongY, alongX]).filter(d => d.x || d.y);
-      const solid = (x, y) => monoliths.some(m => m.up && m.x === x && m.y === y)
+      const solid = (x, y) => !onBoard(x, y) || monoliths.some(m => m.up && m.x === x && m.y === y)
         || seekers.some(o => o !== k && o.x === x && o.y === y)
         || rivals.some(r => r.body.some(c => c.x === x && c.y === y))
         || (boss && boss.body.some(c => c.x === x && c.y === y));
@@ -3052,7 +3279,7 @@
     const inLane = c => Math.abs((breach.row ? c.y : c.x) - breach.lane) <= 1;
 
     function underLeviathan(c) {
-      if (!breach || clock < breach.at || !inLane(c)) return false;
+      if (!breach || clock < breach.at || !inLane(c) || !onBoard(c.x, c.y)) return false;
       const nose = breachNose(), at = alongLane(c);
       return at <= nose && at >= nose - BREACH_LENGTH;
     }
@@ -3608,6 +3835,8 @@
       expireFoods();
       updateMeteors();
       updateMutations();
+      if (breakout && (breakout.left -= dt) <= 0) recapture();
+      if (dimension && (dimension.left -= dt) <= 0) dimension = null;
       updateMonoliths();
       updatePortals();
       updateSeekers(dt);
@@ -3700,7 +3929,7 @@
     const TUNNEL_FS = `
       in vec2 vUv; out vec4 o;
       uniform vec2 uRes, uCentre;
-      uniform float uTime, uTravel, uBeat, uFever, uBoss, uDead, uHeat;
+      uniform float uTime, uTravel, uBeat, uFever, uBoss, uDead, uHeat, uLoose;
       uniform vec3 uA, uB, uC;
       ${GLSL_NOISE}
       void main() {
@@ -3723,7 +3952,8 @@
         c *= depth;
         c = mix(c, c * .5 + rainbow(a * .5 + z * .2 - uTime * .3) * (neb * .5 + rib * .5) * depth, uFever);
         c += mix(uC, vec3(1.), .4) * .012 / (r * r + .02) * (.5 + .8 * uBeat);
-        o = vec4(mix(c, vec3(dot(c, vec3(.4)), 0., 0.), uDead * .8), 1.);
+        // Out of the way while the snake is loose in the page in front of it.
+        o = vec4(mix(c, vec3(dot(c, vec3(.4)), 0., 0.), uDead * .8) * (1. - uLoose * .8), 1.);
       }`;
 
     const COPY_FS = `
@@ -3753,6 +3983,7 @@
       uniform vec4 uWave[${MAX_WAVES}], uWell[${MAX_WELLS}];
       uniform int uWaves, uWells;
       uniform vec2 uHead;
+      uniform float uLoose;
       uniform vec3 uB, uC;
       ${GLSL_NOISE}
       void main() {
@@ -3805,7 +4036,7 @@
         rim = mix(rim, vec3(1., .02, .06), clamp(uBoss * .75 + uHold, 0., 1.));
         // Fever opens the walls, so the frame breaks up into gates.
         float gate = mix(1., .35 + .65 * step(.5, fract(ang * 40. + uTime * 1.5)), uFever);
-        col += rim * gate * (exp(-edge * edge * .32) * (.95 + .4 * uBeat) + exp(-edge * .12) * (.1 + .22 * uHeat + .45 * uHold));
+        col += rim * gate * (1. - uLoose * .75) * (exp(-edge * edge * .32) * (.95 + .4 * uBeat) + exp(-edge * .12) * (.1 + .22 * uHeat + .45 * uHold));
         o = vec4(col, inside * mix(.94, .9, uFever));
       }`;
 
@@ -3908,7 +4139,7 @@
 
         } else if (kind == 5) {                // icon; p1 = atlas cell
           vec2 cell = vec2(mod(vPrm.z, 4.), floor(vPrm.z / 4.));
-          float t = texture(uAtlas, (cell + clamp(vL / r * .5 + .5, .02, .98)) / vec2(4., 2.)).a * vTint.a;
+          float t = texture(uAtlas, (cell + clamp(vL / r * .5 + .5, .02, .98)) / vec2(4., 3.)).a * vTint.a;
           o = vec4(c * t, t);
 
         } else if (kind == 8) {                // shadow
@@ -4032,14 +4263,80 @@
 
     const FINAL_FS = `
       in vec2 vUv; flat in float vExposure; out vec4 o;
-      uniform sampler2D uScene, uBloom;
+      uniform sampler2D uScene, uBloom, uGlare;
       uniform vec2 uView, uFocus; uniform float uFocusSize;
       uniform vec4 uWave[${MAX_WAVES}], uWell[${MAX_WELLS}];
       uniform int uWaves, uWells;
       uniform float uTime, uAberration, uGlitch, uChrono, uHold, uDead, uFlash, uBeat, uShatter;
       uniform vec3 uFlashColor; uniform vec2 uImpact;
       ${GLSL_NOISE}
+      uniform sampler2D uGlyphs; uniform int uStyle; uniform float uWipe;
       vec3 aces(vec3 x) { return clamp(x * (2.51 * x + .03) / (x * (2.43 * x + .59) + .14), 0., 1.); }
+      /* --- Dimensions: the finished picture, seen some other way --- */
+      vec3 look(vec2 q) {
+        vec2 uv = vec2(q.x, uView.y - q.y) / uView;
+        return aces((texture(uScene, uv).rgb + texture(uBloom, uv).rgb * .2) * vExposure);
+      }
+      float lum(vec3 c) { return dot(c, vec3(.35, .45, .2)); }
+      // Edges only need the raw picture, so this skips the bloom and the tone curve.
+      float raw(vec2 q) { return min(1.2, lum(texture(uScene, vec2(q.x, uView.y - q.y) / uView).rgb) * vExposure * 1.5); }
+      float outline(vec2 q, float s) {
+        float a = raw(q + vec2(-s, -s)), b = raw(q + vec2(s, -s)), c = raw(q + vec2(-s, s)), d = raw(q + vec2(s, s));
+        return 1.7 * length(vec2(a - d, b - c));
+      }
+      vec3 dimension(vec2 p) {
+        if (uStyle == 1) {                     // 1997: 84 pixels wide and proud of it
+          float px = max(4., uView.y / 150.);
+          vec2 cell = floor(p / px), f = fract(p / px);
+          vec2 at = (cell + .5) * px, uv = vec2(at.x, uView.y - at.y) / uView;
+          vec2 eye = (at - uFocus) / uFocusSize;
+          // Judged against its surroundings, or a big blast is one solid black blob.
+          vec3 s = look(at), wide = aces(textureLod(uGlare, uv, 0.).rgb * vExposure);
+          float on = step(max(.2, lum(wide) * 1.8 + .1), max(lum(s), max(s.r, max(s.g, s.b)) * .62));
+          // Next to the head, only what's drawn brighter than any blast gets to count.
+          // That's the head, so it's always solid with a clear pad around it.
+          if (dot(eye, eye) < .15) on = step(.7, lum(texture(uScene, uv).rgb));
+          vec3 lcd = vec3(.70, .80, .42) * (.94 + .06 * vn(p * .01));
+          float dot_ = step(.1, f.x) * step(.1, f.y);
+          return mix(lcd, vec3(.12, .16, .08), on * mix(.55, 1., dot_)) - (1. - dot_) * .03;
+        }
+        if (uStyle == 2) {                     // the code: every cell is a character
+          vec2 size = vec2(8., 12.) * max(1., uView.y / 900.);
+          vec2 cell = floor(p / size), f = fract(p / size);
+          vec3 s = look((cell + .5) * size);
+          float l = clamp(pow(max(s.r, max(s.g, s.b)), .8) * 1.15, 0., .999);
+          float drop = fract(h21(vec2(cell.x, 4.)) - cell.y * .018 + uTime * (.25 + .35 * h21(vec2(cell.x, 9.))));
+          float rain = pow(drop, 9.) * .35;
+          float g = floor(max(l, rain * .8) * 16.);
+          float ch = texture(uGlyphs, vec2((g + f.x) / 16., f.y)).a;
+          vec3 ink_ = mix(vec3(.1, 1., .35) * (.35 + l), s * 1.5 + .1, smoothstep(.2, .5, l));
+          return ink_ * ch + vec3(0., .05, .02) + vec3(0., .5, .2) * ch * rain;
+        }
+        if (uStyle == 3) {                     // issue #1: flat colour, halftone, ink
+          vec3 s = look(p);
+          float l = max(s.r, max(s.g, s.b));
+          vec3 flat_ = l > .02 ? s / l * (floor(l * 4. + .5) / 4.) : vec3(0.);
+          flat_ = mix(vec3(dot(flat_, vec3(.33))), flat_, 1.35);
+          vec2 r = mat2(.7071, -.7071, .7071, .7071) * p / 6.;
+          float dots = smoothstep(.12, -.12, length(fract(r) - .5) - .5 * sqrt(clamp(.62 - l, 0., 1.)));
+          vec3 paper = mix(vec3(.10, .06, .26), vec3(.24, .13, .48), dots);
+          vec3 c = mix(paper, flat_ * 1.15 + .05, smoothstep(.18, .3, l));
+          return c * (1. - smoothstep(.7, 1.5, outline(p, 1.2)) * .9);
+        }
+        if (uStyle == 4) {                     // thermal
+          float l = pow(lum(look(p)), .75);
+          vec3 c = mix(vec3(.02, .0, .16), vec3(.42, .0, .6), smoothstep(0., .22, l));
+          c = mix(c, vec3(.95, .18, .2), smoothstep(.18, .42, l));
+          c = mix(c, vec3(1., .75, .1), smoothstep(.4, .66, l));
+          return mix(c, vec3(1., 1., .9), smoothstep(.66, .95, l));
+        }
+        float e = smoothstep(.18, .7, outline(p, 1.3));      // blueprint
+        vec2 grid = abs(fract(p / 24.) - .5);
+        vec3 c = vec3(.03, .13, .36) + .035 * step(.47, max(grid.x, grid.y));
+        vec3 s = look(p);
+        return mix(c + s * .28, vec3(.85, .95, 1.), e);
+      }
+
       void main() {
         vec2 p = vec2(vUv.x, 1. - vUv.y) * uView, off = vec2(0.);
         for (int i = 0; i < uWaves; i++) {
@@ -4101,6 +4398,12 @@
         c = mix(aces(c), c / peak * aces(vec3(peak)).r, .7);
         c *= .93 + .07 * step(1., mod(gl_FragCoord.y, 3.));
         c += (h21(gl_FragCoord.xy + fract(uTime) * 91.) - .5) * .03;
+        // The new universe opens outwards from the head.
+        if (uStyle > 0) {
+          float edge = length(p - uFocus) - uWipe;
+          if (edge < 0.) c = dimension(p);
+          c += rainbow(edge * .004 + uTime) * exp(-abs(edge) * .12) * 1.4;
+        }
         o = vec4(mix(c, uFlashColor, uFlash * (1. - .85 * calmZone)), 1.);
       }`;
 
@@ -4152,13 +4455,13 @@
       shadow(x, y, r, a) { put(x, y, x, y, r, KIND.shadow, 0, 0, C.black, a); }
     };
 
-    // Food icons, drawn once into a 4x2 sheet. Paths rather than emoji: every OS
+    // Food icons, drawn once into a 4x3 sheet. Paths rather than emoji: every OS
     // has a different idea of what a radiation symbol looks like.
     const ICON_PX = 96;
     const iconSheet = (() => {
       const sheet = document.createElement('canvas');
       sheet.width = ICON_PX * 4;
-      sheet.height = ICON_PX * 2;
+      sheet.height = ICON_PX * 3;
       const g = sheet.getContext('2d');
       const poly = pts => {
         g.beginPath();
@@ -4217,6 +4520,28 @@
           g.textAlign = 'center';
           g.textBaseline = 'middle';
           g.fillText('Ω', 0, 4);
+        },
+        () => {
+          // An open padlock
+          g.fillRect(-24, -4, 48, 36);
+          g.lineWidth = 9;
+          g.beginPath();
+          g.arc(8, -14, 16, Math.PI, Math.PI * 2);
+          g.moveTo(24, -14);
+          g.lineTo(24, -2);
+          g.stroke();
+        },
+        () => {
+          // An eye
+          g.lineWidth = 7;
+          g.beginPath();
+          g.moveTo(-34, 0);
+          g.quadraticCurveTo(0, -34, 34, 0);
+          g.quadraticCurveTo(0, 34, -34, 0);
+          g.stroke();
+          g.beginPath();
+          g.arc(0, 0, 11, 0, Math.PI * 2);
+          g.fill();
         }
       ];
       g.fillStyle = '#000';
@@ -4226,6 +4551,22 @@
         draw();
         g.restore();
       });
+      return sheet;
+    })();
+
+    // Characters in order of weight, for the dimension that's made of them.
+    const GLYPHS = ' .:-=+*ox%#@$&XM';
+    const GLYPH_W = 32, GLYPH_H = 48;
+    const glyphSheet = (() => {
+      const sheet = document.createElement('canvas');
+      sheet.width = GLYPH_W * GLYPHS.length;
+      sheet.height = GLYPH_H;
+      const g = sheet.getContext('2d');
+      g.font = `900 ${GLYPH_H * 0.86}px monospace`;
+      g.textAlign = 'center';
+      g.textBaseline = 'middle';
+      g.fillStyle = '#fff';
+      [...GLYPHS].forEach((ch, i) => g.fillText(ch, (i + 0.5) * GLYPH_W, GLYPH_H * 0.54));
       return sheet;
     })();
 
@@ -4401,9 +4742,14 @@
         gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, iconSheet);
         gl.generateMipmap(gl.TEXTURE_2D);
         gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+        const glyphs = gl.createTexture();
+        gl.bindTexture(gl.TEXTURE_2D, glyphs);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, glyphSheet);
+        gl.generateMipmap(gl.TEXTURE_2D);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
 
         gpu = {
-          buffer, vao, atlas, dry,
+          buffer, vao, atlas, glyphs, dry,
           emptyVao: gl.createVertexArray(),
           tunnel: buildProgram(FULLSCREEN_VS, TUNNEL_FS),
           copy: buildProgram(FULLSCREEN_VS, COPY_FS),
@@ -4627,6 +4973,7 @@
       gl.uniform1f(u.uBoss, mood.boss);
       gl.uniform1f(u.uDead, mood.dead);
       gl.uniform1f(u.uHeat, mood.heat);
+      gl.uniform1f(u.uLoose, mood.loose);
       gl.uniform3fv(u.uA, palette.a);
       gl.uniform3fv(u.uB, palette.b);
       gl.uniform3fv(u.uC, palette.c);
@@ -4659,6 +5006,7 @@
       gl.uniform1f(u.uBoss, mood.boss);
       gl.uniform1f(u.uHeat, mood.heat);
       gl.uniform1f(u.uHold, mood.hold);
+      gl.uniform1f(u.uLoose, mood.loose);
       gl.uniform3fv(u.uUp, up);
       bindTexture(0, (gpu.pool ? gpu.pool.ink.now : gpu.dry).tex, u.uInk);
       bindTexture(1, (gpu.pool ? gpu.pool.flow.now : gpu.dry).tex, u.uFlow);
@@ -4704,6 +5052,9 @@
       bindTexture(2, bloom[BLOOM_LEVELS - 1].tex, u.uGlare);
       gl.uniform2f(u.uBoard, view.x / window.innerWidth, 1 - view.y / window.innerHeight);
       gl.uniform2f(u.uBoardSize, VIEW * view.scale / window.innerWidth, VIEW * view.scale / window.innerHeight);
+      bindTexture(3, gpu.glyphs, u.uGlyphs);
+      gl.uniform1i(u.uStyle, mood.wipe > 0.004 ? lastDimension : 0);
+      gl.uniform1f(u.uWipe, mood.wipe * Math.hypot(window.innerWidth, window.innerHeight) * 1.1);
       const eye = project(headX, headY, surface(headX, headY) + 10);
       gl.uniform2f(u.uFocus, eye.x, eye.y);
       gl.uniform1f(u.uFocusSize, gameOver || !gameStarted ? 0.001 : 74 * view.scale * lens.zoom / Math.max(0.3, eye.w));
@@ -4935,7 +5286,8 @@
           open = Math.max(open, 0.95 - ahead / (GRID * 3.5) * 0.7);
         }
       }
-      const c = bodyColor(0);
+      // Two tones only in 1997, so the head has to be the bright one.
+      const c = dimension && dimension.id === 1 ? GLARING : bodyColor(0);
       if (hydraOut > 0.01) drawHydraHeads(pen, c, open);
       const flying = headZ > LIFTED;
       const head = () => drawSerpentHead(pen, headX, headY, faceX, faceY, 1 + beat * 0.06 + mood.fever * 0.22, c, C.red, open, 1, headZ);
@@ -5056,6 +5408,7 @@
       if (spec.ttl) pen.ring(x, y, r + 6, 2, c, a, Math.max(0.001, left / spec.ttl), z);
 
       if (f.type === 'blackhole') pen.hole(x, y, r * 2, c, a, z);
+      else if (dimension && dimension.id === 1) pen.orb(x, y, r, GLARING, a, 0, z);
       else pen.plasma(x, y, r, c, a, f.phase, z);
       if (spec.glyph >= 0) pen.icon(spec.glyph, x, y, r * 0.92, C.black, a, z);
       if (f.type === 'normal') return;
@@ -5215,12 +5568,28 @@
       pen.plasma(x, y, 11, c, a, p.x, z);
     }
 
+    // The rest of the window, while it's fair game: a dot for every tile and a line
+    // around the edge.
+    function drawLoose(pen) {
+      const b = breakout, a = mood.loose;
+      for (let y = b.y0; y <= b.y1; y++) {
+        for (let x = b.x0; x <= b.x1; x++) if (!onBoard(x, y)) pen.glow(tileCentre(x), tileCentre(y), 3.4, C.yellow, 0.4 * a);
+      }
+      const x0 = b.x0 * GRID, y0 = b.y0 * GRID, x1 = (b.x1 + 1) * GRID, y1 = (b.y1 + 1) * GRID;
+      const left = b.left / BREAKOUT_MS;
+      for (const [ax, ay, bx, by] of [[x0, y0, x1, y0], [x1, y0, x1, y1], [x1, y1, x0, y1], [x0, y1, x0, y0]]) {
+        pen.rod(ax, ay, bx, by, 1.6, left < 0.25 ? C.red : C.yellow, a, 2);
+      }
+      pen.ring(headX, headY, 30, 2.4, left < 0.25 ? C.red : C.yellow, 1, left);
+    }
+
     // Everything on the board, back to front.
     function drawWorld(pen) {
       if (!gameStarted && !gameOver) {
         drawTitleSerpent(pen);
         return;
       }
+      if (breakout) drawLoose(pen);
       for (const hz of hazards) {
         const p = 1 - (hz.at - clock) / BOSS_BEAM_WARN_MS;
         const at = tileCentre(hz.i);
@@ -5425,7 +5794,7 @@
     function drawSkyline(pen) {
       const gap = 17, high = 120;
       for (let i = 0; i < BARS; i++) {
-        const h = 5 + barLevel[i] * high;
+        const h = 5 + barLevel[i] * high * (1 - mood.loose * 0.9);   // off the HUD while it's on the menu
         const c = barColor;
         const t = i / BARS, spin = hue(rainbowHue + i * 12);
         for (const [k, j] of [['r', 0], ['g', 1], ['b', 2]]) {
@@ -5537,8 +5906,9 @@
         ctx.fillRect(0, 0, VIEW, VIEW);
         const rank = RANKS.find(([min]) => score >= min)[1];
         line('TOTAL EXTINCTION', 92, DISPLAY(44), C.red, 40);
-        line(run.killer, 118, LABEL(12), C.ember, 10);
-        line(rank, 252, DISPLAY(rank.length > 2 ? 104 : 130), C.yellow, 60);
+        line(run.killer, 116, LABEL(12), C.ember, 10);
+        line(`“${roast}”`, 137, LABEL(11), C.ice, 6);
+        line(rank, 258, DISPLAY(rank.length > 2 ? 100 : 122), C.yellow, 60);
         line(`FINAL SCORE: ${score}`, 306, LABEL(26, 900), C.white);
         if (newRecord) line('★ NEW RECORD ★', 332, LABEL(15, 900), C.lime);
         const secs = Math.floor(clock / 1000);
@@ -5555,7 +5925,8 @@
           ctx.fillStyle = '#b9a8d8';
           ctx.fillText(label, x, y + 14);
         });
-        line('PRESS SPACE / ENTER / [A] TO RESPAWN', 486, LABEL(14), C.cyan);
+        line('PRESS SPACE / ENTER / [A] TO RESPAWN', 482, LABEL(14), C.cyan);
+        line('S  SAVE THE POSTER', 508, LABEL(11), C.yellow, 10);
         if (replaying()) line('● REPLAY', 28, LABEL(11, 900), C.red, 12);
       }
     };
@@ -5738,7 +6109,7 @@
 
     function updateCamera(ease) {
       const menu = currentMenu();
-      const mode = replaying() && !calm ? REPLAY_CAMERA : menu ? MENU_CAMERA : CAMERAS[cameraMode];
+      const mode = breakout ? CAMERAS.flat : replaying() && !calm ? REPLAY_CAMERA : menu ? MENU_CAMERA : CAMERAS[cameraMode];
       const idle = menu === 'title' && !calm;
       boom3d.pitch = ease(boom3d.pitch, mode.pitch + (idle ? 0.16 + Math.sin(fxTime * 0.5) * 0.1 : 0), 0.06);
       boom3d.zoom = ease(boom3d.zoom, mode.zoom, 0.06);
@@ -5807,6 +6178,8 @@
       mood.hold = ease(mood.hold, hold ? 1 : 0, 0.3);
       mood.dead = ease(mood.dead, replaying() ? 0.25 : gameOver ? 1 : 0, 0.05);
       mood.chrono = ease(mood.chrono, rewind ? 1 : 0, rewind ? 0.3 : 0);
+      mood.loose = ease(mood.loose, breakout ? 1 : 0, 0.12);
+      mood.wipe = dimension ? ease(mood.wipe, 1, 0.055) : Math.max(0, mood.wipe - 0.03 * realStep);
       mood.heat = ease(mood.heat, Math.min(1, combo / 20), 0.05);
       hydraOut = ease(hydraOut, hydraLeft > 0 ? 1 : 0, 0.12);
       const s = SECTORS[sector % SECTORS.length];
@@ -5819,7 +6192,7 @@
       const restless = sector % SECTORS.length === SECTORS.length - 1;
       for (let i = 0; i < 4; i++) {
         const goal = restless ? s.land[i] * Math.sin(fxTime * 0.5) + [40, 34, 0, 0][i] * Math.sin(fxTime * 0.31 + i * 2) : s.land[i];
-        shape[i] = ease(shape[i], calm ? 0 : goal, 0.022);
+        shape[i] = ease(shape[i], calm || breakout ? 0 : goal, breakout ? 0.1 : 0.022);
       }
       leviHide = ease(leviHide, breach ? 1 : 0, 0.045);
 
@@ -5830,8 +6203,8 @@
       cam.kickX = ease(cam.kickX, 0, 0.14);
       cam.kickY = ease(cam.kickY, 0, 0.14);
       // The board banks towards wherever the head is.
-      cam.tiltY = ease(cam.tiltY, calm ? 0 : (headX - VIEW / 2) / VIEW * 0.13, 0.05);
-      cam.tiltX = ease(cam.tiltX, calm ? 0 : (VIEW / 2 - headY) / VIEW * 0.1, 0.05);
+      cam.tiltY = ease(cam.tiltY, calm || breakout ? 0 : (headX - VIEW / 2) / VIEW * 0.13, 0.05);
+      cam.tiltX = ease(cam.tiltX, calm || breakout ? 0 : (VIEW / 2 - headY) / VIEW * 0.1, 0.05);
       cam.aberration *= realFalloff(0.88);
       cam.glitch *= realFalloff(0.9);
       cam.flash *= realFalloff(0.82);
@@ -6010,6 +6383,56 @@
       render();
     }
 
+    /* --- The poster ----------------------------------------------------------------- */
+    // A picture of the replay with your numbers on it, straight to a file. Nothing
+    // leaves the machine.
+    function savePoster() {
+      const w = 1200, h = 1200;
+      const poster = document.createElement('canvas');
+      poster.width = w;
+      poster.height = h;
+      const g = poster.getContext('2d');
+      render();       // the GPU only guarantees its picture until this task ends
+      const src = lowGraphics ? canvas : glCanvas;
+      const k = lowGraphics ? w / canvas.width : Math.max(w / src.width, h / src.height);
+      const cx = lowGraphics ? 0.5 : view.x / window.innerWidth;
+      g.drawImage(src, Math.min(0, Math.max(w - src.width * k, w / 2 - src.width * k * cx)), (h - src.height * k) / 2, src.width * k, src.height * k);
+      const fade = g.createLinearGradient(0, 0, 0, h);
+      [[0, 0.88], [0.3, 0.25], [0.55, 0.2], [0.8, 0.85], [1, 0.95]].forEach(([at, a]) => fade.addColorStop(at, `rgba(5, 0, 14, ${a})`));
+      g.fillStyle = fade;
+      g.fillRect(0, 0, w, h);
+      g.textAlign = 'center';
+      const put_ = (text, y, font, c, glow = 0) => {
+        g.font = font;
+        g.fillStyle = c;
+        g.shadowColor = c;
+        g.shadowBlur = glow;
+        g.fillText(text, w / 2, y, w - 80);
+      };
+      const rank = RANKS.find(([min]) => score >= min)[1];
+      put_('HYPER SNAKE', 120, DISPLAY(96), '#ffee00', 40);
+      put_('SINGULARITY', 176, DISPLAY(46), '#ff0055', 30);
+      put_(rank, 700, DISPLAY(rank.length > 2 ? 330 : 420), '#ffee00', 90);
+      put_(score.toLocaleString('en-US'), 860, DISPLAY(120), '#ffffff', 30);
+      put_(run.killer, 925, LABEL(30, 900), '#ff9a00');
+      put_(`“${roast}”`, 970, LABEL(26), '#9fd8ff');
+      const secs = Math.floor(clock / 1000);
+      put_(`STREAK ${run.maxCombo}   ·   CHAIN ${run.maxChain}   ·   BOSSES ${run.bosses}   ·   LENGTH ${run.maxLength}   ·   ${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}`,
+        1050, LABEL(26, 900), '#00ffff');
+      put_('janost.github.io/hyper-snake-omega', 1140, LABEL(24), '#b9a8d8');
+      poster.toBlob(blob => {
+        const link = document.createElement('a');
+        link.href = URL.createObjectURL(blob);
+        link.download = `hyper-snake-${score}.png`;
+        link.click();
+        setTimeout(() => URL.revokeObjectURL(link.href), 5000);
+      });
+      unlockAchievement('poster');
+      scream('📸 SAVED 📸', C.yellow, 900);
+      sfx('trophy');
+      overlayDirty = true;
+    }
+
     /* =========================================================================
        9. SETTINGS: GRAPHICS, SOUND, FULLSCREEN
        ========================================================================= */
@@ -6021,6 +6444,11 @@
       if (!wantLow && !gpu && !(gl && gl.isContextLost())) initGpu();
       lowGraphics = wantLow || !gpu;
       document.body.classList.toggle('low-gfx', lowGraphics);
+      if (lowGraphics) {
+        // Both of these live in the renderer that just went away.
+        dimension = null;
+        if (breakout) recapture();
+      }
       $('gfx-toggle').textContent = lowGraphics ? 'LOW' : 'ULTRA';
       $('gfx-toggle').classList.toggle('low', lowGraphics);
       governor.reset();
@@ -6117,6 +6545,7 @@
       }
       if (gameOver) {
         if (confirm && deadFor > RESPAWN_DELAY_MS) resetGame();
+        else if (key === 's' && currentMenu() === 'dead') savePoster();
         return;
       }
       if (!gameStarted) {
@@ -6247,6 +6676,9 @@
     /* =========================================================================
        11. IGNITION
        ========================================================================= */
+    // One element per letter, so they can be eaten one at a time.
+    const title = document.querySelector('.title-banner');
+    title.innerHTML = [...title.textContent].map(ch => ch === ' ' ? ' ' : `<span>${ch}</span>`).join('');
     buildAchievementsSidebar();
     resetGame();
     wantLow = pickDefaultGraphics();
