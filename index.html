@@ -361,15 +361,25 @@
       transform-origin: left;
       transform: scaleX(0);
     }
+    .breath-pip.jump { border-color: var(--neon-cyan); }
+    .breath-pip.jump i { background: linear-gradient(90deg, #0088ff, #00ffff); }
+    .breath-pip.jump.full { box-shadow: 0 0 12px var(--neon-cyan); }
     .breath-pip.full { box-shadow: 0 0 12px var(--neon-orange); }
 
     /* Layout box for the board. In ULTRA it's invisible: the frame, the grid and
        everything on it are drawn by #gl behind it, and the canvas inside only
        carries text. It takes the same camera transform the GL world does. */
-    #rig-container {
+    #stage {
       position: relative;
       flex: 1 1 auto;
       min-height: 0;
+      display: flex;
+      justify-content: center;
+    }
+
+    #rig-container {
+      position: relative;
+      height: 100%;
       display: flex;
       align-items: center;
       justify-content: center;
@@ -525,6 +535,7 @@
       box-shadow: 0 0 40px var(--neon-yellow);
     }
     .up { grid-column: 2; grid-row: 1; }
+    .leap { grid-column: 1; grid-row: 1; border-color: var(--neon-yellow); }
     .breathe { grid-column: 3; grid-row: 1; border-color: var(--neon-orange); }
     .left { grid-column: 1; grid-row: 2; }
     .down { grid-column: 2; grid-row: 2; }
@@ -681,22 +692,28 @@
           <span class="breath-pip"><i></i></span>
           <span class="breath-pip"><i></i></span>
           <span class="breath-pip"><i></i></span>
+          <span class="breath-label" title="Hyperjump (E)">⤴ E</span>
+          <span class="breath-pip jump"><i></i></span>
         </div>
       </div>
 
-      <!-- Game Canvas Rig -->
-      <div id="rig-container">
+      <!-- Game Canvas Rig. Only the rig follows the camera; the rest of the stage
+           stays put so it can be read. -->
+      <div id="stage">
+        <div id="rig-container">
+          <canvas id="game" width="540" height="540"></canvas>
+        </div>
         <div id="boss-bar">
           <span id="boss-name">NIDHOGG</span>
           <div class="boss-hp"><div id="boss-fill"></div></div>
         </div>
         <div id="screamer-text">SINGULARITY!!</div>
-        <canvas id="game" width="540" height="540"></canvas>
         <div id="sector-tag">SECTOR 1 // NEON ABYSS</div>
       </div>
 
       <!-- Touch Controls -->
       <div class="touch-controls">
+        <button class="touch-btn leap" data-key="e">⤴</button>
         <button class="touch-btn up" data-key="ArrowUp">▲</button>
         <button class="touch-btn breathe" data-key=" ">🐉</button>
         <button class="touch-btn left" data-key="ArrowLeft">◀</button>
@@ -805,6 +822,7 @@
     // time stop without touching the effects.
     let masterBus = null, sfxBus = null, drumBus = null, synthBus = null, musicFilter = null, echoBus = null, verbBus = null;
     let noiseBuffer = null;
+    let analyser = null;              // drives the equalizer around the board
     let muted = storageGet('hyper_snake_muted') === 'true';
 
     function gainNode(value, ...outputs) {
@@ -861,6 +879,11 @@
         drumBus = gainNode(1, musicFilter);
         synthBus = gainNode(1, musicFilter);
         sfxBus = gainNode(0.9, masterBus, gainNode(0.22, verbBus));
+        analyser = actx.createAnalyser();
+        analyser.fftSize = 256;
+        analyser.smoothingTimeConstant = 0.6;
+        musicFilter.connect(analyser);
+        sfxBus.connect(analyser);
         setInterval(pumpMusic, 25);
       }
       if (actx.state === 'suspended') actx.resume();
@@ -1119,6 +1142,34 @@
         boom(t, 3);
         tone('sawtooth', 700, 28, t, 1.6, 0.3, sfxBus, 3000, 60, 5);
       },
+      jump(t) {
+        tone('sine', 180, 900, t, 0.22, 0.4);
+        noise(t, 0.25, 0.22, 'bandpass', 400, 5000, sfxBus, 2);
+      },
+      slam(t) {
+        boom(t, 0.9);
+        tone('triangle', 420, 50, t, 0.18, 0.4);
+      },
+      mutate(t) {
+        chime(t, [48, 55, 60, 67, 72, 79, 84, 91], 0.045, 0.5, 0.17, 'sawtooth');
+        tone('sawtooth', 60, 1400, t, 0.45, 0.2, sfxBus, 400, 7000, 8);
+      },
+      nova(t) {
+        tone('sawtooth', 50, 3200, t, 0.35, 0.26, sfxBus, 300, 9000, 6);
+        boom(t + 0.3, 3.4);
+        chime(t + 0.35, [53, 60, 65, 72, 77, 84, 89, 96], 0.03, 1.2, 0.17, 'sawtooth');
+      },
+      phoenix(t) {
+        boom(t, 2.5);
+        chime(t + 0.1, [53, 57, 60, 65, 69, 72, 77, 81, 84], 0.07, 1, 0.2);
+      },
+      glass(t) {
+        noise(t, 0.5, 0.5, 'highpass', 5000, 9000);
+        for (let i = 0; i < 9; i++) {
+          const f = 2200 + Math.random() * 5200;
+          tone('sine', f, f * 0.96, t + Math.random() * 0.45, 0.3, 0.07);
+        }
+      },
       trophy(t) { chime(t, [69, 73, 76, 81], 0.07, 0.16, 0.12, 'square'); }
     };
 
@@ -1215,6 +1266,14 @@
       { id: 'critical_mass', icon: '🧨', title: 'CRITICAL MASS', desc: 'Set off 7 more cores with a single bite' },
       { id: 'combo_50', icon: '🧿', title: 'OMEGA STREAK', desc: 'Reach a 50x combo streak' },
       { id: 'score_250k', icon: '🌍', title: 'UNIVERSE LANDLORD (250K)', desc: 'Score over 250,000 points' },
+      { id: 'leap', icon: '🌙', title: 'ONE GIANT LEAP', desc: 'Jump over your own body' },
+      { id: 'troll_bridge', icon: '🌉', title: 'TROLL BRIDGE', desc: 'Drive under your own arch' },
+      { id: 'matador', icon: '🏇', title: 'MATADOR', desc: 'Jump clean over a boss' },
+      { id: 'ground_zero', icon: '🔨', title: 'GROUND ZERO', desc: 'Set off 3 cores with one landing' },
+      { id: 'mutant', icon: '🧬', title: 'MUTANT', desc: 'Take your first mutation' },
+      { id: 'apex_organism', icon: '👾', title: 'APEX ORGANISM', desc: 'Stack 5 mutations in one run' },
+      { id: 'phoenix', icon: '🐦', title: 'BACK FROM THE ASHES', desc: 'Rise from the dead' },
+      { id: 'hypernova', icon: '✴️', title: 'HYPERNOVA', desc: 'Breathe with 3 charges during Fever' },
       { id: 'omniscient', icon: '🏆', title: 'SINGULARITY COMPLETE', desc: 'Unlock every other trophy' }
     ];
 
@@ -1395,6 +1454,41 @@
     const DODGE_MS = 260;
     const DODGE_POINTS = 25;
 
+    // Hyperjump: the head leaves the board for this many tiles, clearing bodies,
+    // bosses and cores alike. The body follows it over, so it leaves an arch you
+    // can drive under. Walls go up forever.
+    const JUMP_TILES = 4;
+    const JUMP_HEIGHT = 74;
+    const JUMP_COOLDOWN_MS = 2400;
+    const SLAM_DMG = 4;
+
+    // Hypernova: Breath fired during Fever with a full set of charges.
+    const NOVA_DMG = 24;
+
+    // Mutations. Slaying a boss drops three pods; eating one keeps it for the rest
+    // of the run and destroys the others.
+    const MUTATIONS = {
+      mirror:   { icon: '🪞', name: 'SHADOW CLONE', what: 'a mirrored twin hunts with you', color: C.purple },
+      phoenix:  { icon: '🔥', name: 'PHOENIX HEART', what: 'rise once from the dead', color: C.orange },
+      storm:    { icon: '🌩️', name: 'STORM COILS', what: 'lightning feeds you', color: C.cyan },
+      volatile: { icon: '🧨', name: 'VOLATILE BLOOD', what: 'plain cores explode', color: C.red },
+      magnet:   { icon: '🧲', name: 'MAGNETIC SCALES', what: 'cores crawl to you', color: C.magenta },
+      helix:    { icon: '🧬', name: 'TWIN HELIX', what: 'breath fires both ways', color: C.lime },
+      reactor:  { icon: '⚗️', name: 'BREATH REACTOR', what: 'a charge every 4 cores', color: C.yellow },
+      boots:    { icon: '🦘', name: 'GRAVITY BOOTS', what: 'longer jump, bigger slam', color: C.teal },
+      midas:    { icon: '💰', name: 'MIDAS FANGS', what: '+50% points', color: C.ember },
+      cold:     { icon: '🧊', name: 'COLD BLOOD', what: 'streaks last longer', color: C.ice }
+    };
+    const POD_COUNT = 3;
+    const POD_TTL_MS = 15000;
+    const REACTOR_CORES = 4;
+    const COLD_BLOOD_MS = 1500;
+    const MIDAS_MULT = 1.5;
+    const VOLATILE_RADIUS = 2;
+    const MAGNET_EVERY_MS = 450;
+    const MAGNET_REACH = 6;
+    const STORM_EVERY_MS = 4500;
+
     // Bosses
     const FIRST_BOSS_AT = 18;       // cores eaten
     const BOSS_WARN_MS = 2200;
@@ -1452,6 +1546,10 @@
     let boss = null;
     let bossDueAt = 0;   // game-clock time the announced boss arrives, 0 if none
     let nextBossCores = FIRST_BOSS_AT;
+    let pods = [];       // mutations on offer: { id, x, y, born }
+    let podsDueAt = 0;
+    let mutations = new Set();
+    let magnetAt = 0, stormAt = 0;
     let sector = 0;
 
     let score = 0;
@@ -1477,6 +1575,10 @@
     let chronoLeft = 0;
     let breathCharges = 1;
     let breathProgress = 0;
+    let airTiles = 0;    // tiles of the current jump still to go
+    let jumpSpan = JUMP_TILES;
+    let landing = false; // the next tick touches down
+    let jumpReadyAt = 0;
     // Set while a fatal move is hanging: { left, why }.
     let hold = null;
 
@@ -1486,7 +1588,7 @@
     function newRun() {
       return {
         cores: 0, nukes: 0, blackholes: 0, lasers: 0, fevers: 0, warps: 0, feverMs: 0,
-        bosses: 0, dodges: 0, chronos: 0, hydraEats: 0, maxCombo: 0, maxChain: 0, maxLength: START_LENGTH,
+        bosses: 0, dodges: 0, mutations: 0, chronos: 0, hydraEats: 0, maxCombo: 0, maxChain: 0, maxLength: START_LENGTH,
         eaten: new Set(), corners: new Set(), straight: 0, killer: ''
       };
     }
@@ -1502,6 +1604,11 @@
 
     // Omega cycles with the rainbow; everything else has a fixed colour.
     const foodColor = type => FOOD[type].color || hue(rainbowHue * 2);
+
+    const comboWindow = () => COMBO_WINDOW + (mutations.has('cold') ? COLD_BLOOD_MS : 0);
+    const coresPerCharge = () => mutations.has('reactor') ? REACTOR_CORES : BREATH_CORES;
+    // Cells carry a height, z, while they're part of an arch. Air and ground never touch.
+    const airborne = c => c.z > 0;
 
     // A grid cell counts as a corner if it sits in the 3x3 block at one of them.
     // Waiting for food to land on the exact corner tile would be a coin flip
@@ -1526,7 +1633,8 @@
     // All of these are spikes that decay back to rest.
     const cam = {
       shake: 0, zoom: 1, rot: 0, kickX: 0, kickY: 0, tiltX: 0, tiltY: 0,
-      aberration: 0, glitch: 0, flash: 0, flashColor: C.white, warp: 0
+      aberration: 0, glitch: 0, flash: 0, flashColor: C.white, warp: 0,
+      shatter: 0, impactX: VIEW / 2, impactY: VIEW / 2
     };
     // Smoothed 0..1 versions of the big game states, for the shaders.
     const mood = { fever: 0, boss: 0, chrono: 0, hold: 0, dead: 0, heat: 0 };
@@ -1573,16 +1681,24 @@
       if (rot) cam.rot = (Math.random() - 0.5) * rot;
     }
 
+    // Cracks the screen outwards from a point on the board.
+    function shatter(x, y, force) {
+      if (force < cam.shatter) return;
+      cam.shatter = force;
+      cam.impactX = x;
+      cam.impactY = y;
+    }
+
     // Particles live in flat arrays: no objects, no garbage, and the whole lot
     // goes to the GPU as one instanced draw. `n` is how many slots are live.
     const MAX_PARTICLES = 12000;
     const parts = { n: 0 };
-    const partChannels = ['x', 'y', 'vx', 'vy', 'life', 'decay', 'size', 'r', 'g', 'b'].map(k => {
+    const partChannels = ['x', 'y', 'vx', 'vy', 'life', 'decay', 'size', 'r', 'g', 'b', 'z', 'vz'].map(k => {
       parts[k] = new Float32Array(MAX_PARTICLES);
       return parts[k];
     });
 
-    function spark(x, y, vx, vy, life, decay, size, c) {
+    function spark(x, y, vx, vy, life, decay, size, c, z = 10, vz = 0) {
       if (lowGraphics || parts.n >= MAX_PARTICLES) return;
       const i = parts.n++;
       parts.x[i] = x;
@@ -1595,6 +1711,8 @@
       parts.r[i] = c.r;
       parts.g[i] = c.g;
       parts.b[i] = c.b;
+      parts.z[i] = z;
+      parts.vz[i] = vz;
     }
 
     function burst(x, y, count, colors, speed = 1) {
@@ -1609,7 +1727,8 @@
         // costs the GPU, and grit is nearly free.
         const grit = Math.random();
         spark(x + vx * 2, y + vy * 2, vx, vy, 1,
-          0.012 + Math.random() * 0.022, 1.3 + grit * grit * grit * 5.5, colors[(Math.random() * colors.length) | 0]);
+          0.012 + Math.random() * 0.022, 1.3 + grit * grit * grit * 5.5, colors[(Math.random() * colors.length) | 0],
+          10, Math.random() * Math.random() * 24 * speed);
       }
     }
 
@@ -1641,8 +1760,7 @@
     const labelSprites = Array.from({ length: MAX_FLOATING_TEXTS }, () => document.createElement('canvas'));
     let nextLabelSprite = 0;
 
-    function renderLabel(text, size, width, c) {
-      const sprite = labelSprites[nextLabelSprite++ % MAX_FLOATING_TEXTS];
+    function renderLabel(text, size, width, c, sprite = labelSprites[nextLabelSprite++ % MAX_FLOATING_TEXTS]) {
       const px = canvas.width / VIEW * FLOAT_TEXT_POP;
       const outline = Math.max(3, size * 0.16);
       const w = width + outline * 2 + 4, h = size * 1.7;
@@ -1706,7 +1824,7 @@
       beams = [];
       wells = [];
       fxQueue = [];
-      Object.assign(cam, { shake: 0, zoom: 1, rot: 0, kickX: 0, kickY: 0, aberration: 0, glitch: 0, flash: 0, warp: 0 });
+      Object.assign(cam, { shake: 0, zoom: 1, rot: 0, kickX: 0, kickY: 0, aberration: 0, glitch: 0, flash: 0, warp: 0, shatter: 0 });
     }
 
     /* =========================================================================
@@ -1738,6 +1856,13 @@
       hydraLeft = chronoLeft = 0;
       breathCharges = 1;
       breathProgress = 0;
+      pods = [];
+      podsDueAt = 0;
+      mutations = new Set();
+      magnetAt = stormAt = 0;
+      airTiles = 0;
+      landing = false;
+      jumpReadyAt = 0;
       hold = null;
       hitStop = slowMo = 0;
       timeScale = 1;
@@ -1759,6 +1884,7 @@
       announce('Overdrive engaged');
       cam.warp = 1;
       punch({ zoom: 1.12, aberration: 5 });
+      if (!calm) swoop();
     }
 
     function setPaused(on) {
@@ -1793,6 +1919,7 @@
       snake.forEach(mark);
       foods.forEach(mark);
       if (boss) boss.body.forEach(mark);
+      pods.forEach(mark);
     }
 
     // A uniformly random free cell, or null on a full board.
@@ -1857,10 +1984,11 @@
       const x = snake[0].x + dir.x;
       const y = snake[0].y + dir.y;
       if (!onBoard(x, y)) return 'WALL IMPACT FATALITY';
+      const flying = airTiles > 0;
       for (let i = 0; i < snake.length - 1; i++) {
-        if (snake[i].x === x && snake[i].y === y) return 'OUROBOROS SELF DESTRUCTION';
+        if (snake[i].x === x && snake[i].y === y && airborne(snake[i]) === flying) return 'OUROBOROS SELF DESTRUCTION';
       }
-      if (boss && boss.body.some(c => c.x === x && c.y === y)) return `DEVOURED BY ${boss.name}`;
+      if (boss && !flying && boss.body.some(c => c.x === x && c.y === y)) return `DEVOURED BY ${boss.name}`;
       return null;
     }
 
@@ -1934,14 +2062,36 @@
         punch({ aberration: 6, glitch: 0.25 });
       }
 
+      const flying = airTiles > 0;
+      if (flying) {
+        head.z = JUMP_HEIGHT * Math.sin(Math.PI * (jumpSpan - airTiles + 1) / (jumpSpan + 1));
+        if (snake.some(c => sameCell(c, head) && !airborne(c))) unlockAchievement('leap');
+        if (boss && boss.body.some(c => sameCell(c, head))) unlockAchievement('matador');
+        landing = --airTiles === 0;
+      } else if (snake.some(c => sameCell(c, head) && airborne(c))) {
+        unlockAchievement('troll_bridge');
+      }
+
       tailGhost = snake[snake.length - 1];
       snake.unshift(head);
+      if (flying) {
+        snake.pop();
+        return;
+      }
 
+      const slam = landing;
+      if (slam) groundSlam(head);
       if (boss && feverActive) ramBoss(head);
+      const pod = pods.find(p => sameCell(p, head));
+      if (pod) mutate(pod);
 
-      const cores = foods.filter(f => sameCell(f, head) || inHydraReach(f, head));
+      const clone = mutations.has('mirror') ? { x: TILES - 1 - head.x, y: TILES - 1 - head.y } : head;
+      const slamReach = slam ? slamRadius() : 0;
+      const cores = foods.filter(f => sameCell(f, head) || sameCell(f, clone) || inHydraReach(f, head)
+        || Math.max(Math.abs(f.x - head.x), Math.abs(f.y - head.y)) <= slamReach);
       if (cores.length) {
-        const eaten = cores.filter(f => !sameCell(f, head)).length;
+        if (slam && cores.length >= 3) unlockAchievement('ground_zero');
+        const eaten = cores.filter(f => inHydraReach(f, head) && !sameCell(f, head)).length;
         if (eaten && (run.hydraEats += eaten) >= 5) unlockAchievement('cerberus');
         // The core under the real head leads the chain.
         cores.sort((a, b) => sameCell(b, head) - sameCell(a, head));
@@ -1954,6 +2104,39 @@
       unlockReached(LENGTH_TROPHIES, snake.length);
     }
 
+    /* --- Hyperjump ----------------------------------------------------------- */
+    const slamRadius = () => mutations.has('boots') ? 2 : 1;
+
+    function jump() {
+      if (airTiles > 0 || landing || clock < jumpReadyAt) {
+        sfx('deny');
+        return;
+      }
+      jumpSpan = airTiles = JUMP_TILES + (mutations.has('boots') ? 2 : 0);
+      jumpReadyAt = clock + JUMP_COOLDOWN_MS;
+      const x = tileCentre(snake[0].x), y = tileCentre(snake[0].y);
+      sfx('jump');
+      burst(x, y, 60, [C.cyan, C.white, C.ice], 0.7);
+      wave(x, y, C.cyan, 110);
+      punch({ zoom: 1.06, aberration: 3 });
+      rumble(120, 0.6, 0.2);
+    }
+
+    // Touchdown. The shock sets off every core in reach as part of the same bite.
+    function groundSlam(head) {
+      landing = false;
+      const x = tileCentre(head.x), y = tileCentre(head.y), reach = slamRadius();
+      sfx('slam');
+      burst(x, y, 150, [C.cyan, C.white, C.blue, C.ice], 1.2);
+      wave(x, y, C.white, 90 + reach * 40);
+      wave(x, y, C.cyan, 260 + reach * 90);
+      punch({ shake: 34, zoom: 1.1, aberration: 7 });
+      rumble(220, 0.7, 1);
+      if (boss && boss.body.some(c => Math.max(Math.abs(c.x - head.x), Math.abs(c.y - head.y)) <= reach + 1)) {
+        damageBoss(SLAM_DMG, x, y);
+      }
+    }
+
     // The two spectral heads sweep HYDRA_REACH tiles either side of the real one.
     function inHydraReach(c, head) {
       if (hydraLeft <= 0) return false;
@@ -1963,7 +2146,30 @@
       return ahead === 0 && side <= HYDRA_REACH;
     }
 
+    // The one extra life. It goes off as a full Fever, which is also what carries
+    // the snake through whatever was about to kill it.
+    function rise() {
+      mutations.delete('phoenix');
+      unlockAchievement('phoenix');
+      hold = null;
+      const x = tileCentre(snake[0].x), y = tileCentre(snake[0].y);
+      startFever();
+      sfx('phoenix');
+      scream('🔥 PHOENIX RISING 🔥', C.orange, 1700);
+      announce('Rise');
+      slowMo = 900;
+      shatter(x, y, 0.8);
+      punch({ shake: 70, zoom: 1.35, flash: 1, color: C.orange, aberration: 14 });
+      rumble(900, 1, 1);
+      burst(x, y, 700, [C.orange, C.yellow, C.red, C.white], 1.8);
+      for (let i = 0; i < 5; i++) later(i * 80, () => wave(x, y, i % 2 ? C.yellow : C.orange, 800));
+    }
+
     function die(why) {
+      if (mutations.has('phoenix')) {
+        rise();
+        return;
+      }
       gameOver = true;
       hold = null;
       chronoLeft = hydraLeft = 0;
@@ -1975,7 +2181,9 @@
       if (stats.deaths >= 100) unlockAchievement('sisyphus');
       sfx('death');
       announce(newRecord ? 'Extinction. New record' : 'Total extinction');
+      sfx('glass');
       slowMo = 1100;
+      shatter(tileCentre(snake[0].x), tileCentre(snake[0].y), 1);
       punch({ shake: 80, zoom: 1.35, flash: 1, color: C.red, aberration: 16, glitch: 1, rot: 0.5 });
       scream('💀 CRITICAL DESTRUCTION 💀', C.red, 1100);
       rumble(800, 1, 1);
@@ -2040,7 +2248,7 @@
       });
       run.maxChain = Math.max(run.maxChain, chain.links + 1);
       chargeFever(FOOD[cores[0].type].charge + chain.links * FEVER_PER_LINK);
-      addScore(chain.points);
+      addScore(Math.round(chain.points * (mutations.has('midas') ? MIDAS_MULT : 1)));
 
       // Callouts go last so they win the screamer over whatever the chain shouted
       // on the way through.
@@ -2099,7 +2307,7 @@
 
     function chargeBreath() {
       if (breathCharges >= BREATH_MAX) return;
-      if (++breathProgress < BREATH_CORES) return;
+      if (++breathProgress < coresPerCharge()) return;
       breathProgress = 0;
       breathCharges++;
       sfx('ready');
@@ -2143,7 +2351,10 @@
 
     // What each core does to the board. Returns the cores it sets off, if any.
     const BLAST = {
-      normal() {},
+      normal(f) {
+        if (!mutations.has('volatile')) return [];
+        return foods.filter(t => Math.max(Math.abs(t.x - f.x), Math.abs(t.y - f.y)) <= VOLATILE_RADIUS);
+      },
       super() {},
       laser(f) {
         if (++run.lasers >= 5) unlockAchievement('beam_architect');
@@ -2289,14 +2500,15 @@
       }
     };
 
-    // Drags every remaining core up to BLACKHOLE_PULL tiles towards the head,
-    // one king's move at a time, stopping short of anything in the way. The
-    // head is on the snake, so matter piles up next to it rather than on it.
-    function gravityPull(head) {
+    // Drags every core within `reach` tiles up to `steps` towards the head, one
+    // king's move at a time, stopping short of anything in the way. The head is on
+    // the snake, so matter piles up next to it rather than on it.
+    function gravityPull(head, steps = BLACKHOLE_PULL, reach = TILES) {
       markOccupied();
       foods.forEach(f => {
+        if (Math.max(Math.abs(f.x - head.x), Math.abs(f.y - head.y)) > reach) return;
         const fromX = f.x, fromY = f.y;
-        for (let i = 0; i < BLACKHOLE_PULL; i++) {
+        for (let i = 0; i < steps; i++) {
           const nx = f.x + Math.sign(head.x - f.x);
           const ny = f.y + Math.sign(head.y - f.y);
           if (occupied[ny * TILES + nx]) break;
@@ -2305,10 +2517,11 @@
           f.x = nx;
           f.y = ny;
         }
+        if (f.x === fromX && f.y === fromY) return;
         // Draw offset back to where it was, eased to zero by the renderer, so
         // the core visibly slides in instead of teleporting.
-        f.slideX = (fromX - f.x) * GRID;
-        f.slideY = (fromY - f.y) * GRID;
+        f.slideX += (fromX - f.x) * GRID;
+        f.slideY += (fromY - f.y) * GRID;
         lightning(tileCentre(head.x), tileCentre(head.y), tileCentre(f.x), tileCentre(f.y), C.purple);
       });
     }
@@ -2338,12 +2551,17 @@
         sfx('deny');
         return;
       }
+      if (feverActive && breathCharges === BREATH_MAX) {
+        fireNova();
+        return;
+      }
       breathCharges--;
       const head = snake[0];
       const d = direction;
+      const twin = mutations.has('helix');
       const ahead = c => (c.x - head.x) * d.x + (c.y - head.y) * d.y;
       const side = c => Math.abs((c.x - head.x) * d.y) + Math.abs((c.y - head.y) * d.x);
-      const inJet = c => ahead(c) >= 0 && side(c) <= 1;
+      const inJet = c => (twin || ahead(c) >= 0) && side(c) <= 1;
       const x = tileCentre(head.x), y = tileCentre(head.y);
 
       sfx('breath');
@@ -2351,17 +2569,20 @@
       cam.kickX = -d.x * 34;
       cam.kickY = -d.y * 34;
       rumble(420, 1, 0.8);
-      beam(x + d.x * 12, y + d.y * 12, x + d.x * 1600, y + d.y * 1600, 62, C.orange, 0.03);
-      beam(x + d.x * 12, y + d.y * 12, x + d.x * 1600, y + d.y * 1600, 26, C.yellow, 0.035);
+      for (const way of twin ? [1, -1] : [1]) {
+        const dx = d.x * way, dy = d.y * way;
+        beam(x + dx * 12, y + dy * 12, x + dx * 1600, y + dy * 1600, 62, way > 0 ? C.orange : C.lime, 0.03);
+        beam(x + dx * 12, y + dy * 12, x + dx * 1600, y + dy * 1600, 26, C.yellow, 0.035);
+      }
       if (!lowGraphics) {
         for (let i = 0; i < 380; i++) {
-          const speed = 8 + Math.random() * 34, spread = (Math.random() - 0.5) * 7;
+          const speed = (8 + Math.random() * 34) * (twin && i % 2 ? -1 : 1), spread = (Math.random() - 0.5) * 7;
           spark(x, y, d.x * speed + d.y * spread, d.y * speed + d.x * spread,
-            1, 0.018 + Math.random() * 0.02, 3 + Math.random() * 6, i % 3 ? C.orange : C.yellow);
+            1, 0.018 + Math.random() * 0.02, 3 + Math.random() * 6, i % 3 ? C.orange : C.yellow, 14, Math.random() * 7);
         }
       }
 
-      const own = snake.findIndex((c, i) => i >= 2 && ahead(c) > 0 && side(c) === 0);
+      const own = snake.findIndex((c, i) => i >= 2 && ahead(c) > 0 && side(c) === 0 && !airborne(c));
       if (own !== -1) {
         unlockAchievement('self_surgery');
         addScore(severTail(own, '🩻 SELF SURGERY', C.pink));
@@ -2371,6 +2592,97 @@
       if (cores.length) bite(cores);
       const hit = boss && boss.body.find(c => onBoard(c.x, c.y) && inJet(c));
       if (hit) damageBoss(BREATH_DMG, tileCentre(hit.x), tileCentre(hit.y));
+    }
+
+    // Every charge at once, in every direction. The whole board goes up as one bite.
+    function fireNova() {
+      breathCharges = 0;
+      unlockAchievement('hypernova');
+      const x = tileCentre(snake[0].x), y = tileCentre(snake[0].y);
+      sfx('nova');
+      scream('✴️ HYPERNOVA ✴️', C.white, 1500);
+      announce('Hypernova');
+      hitStop = 160;
+      slowMo = 500;
+      cam.warp = 1;
+      shatter(x, y, 0.55);
+      punch({ shake: 85, zoom: 1.4, flash: 1, color: C.yellow, aberration: 18, glitch: 0.6, rot: 0.4 });
+      rumble(1200, 1, 1);
+      burst(x, y, 1100, [C.white, C.yellow, C.pink, C.cyan, C.purple, C.lime], 2.4);
+      for (let i = 0; i < 20; i++) {
+        later(i * 16, () => {
+          const a = i / 20 * Math.PI * 2;
+          beam(x, y, x + Math.cos(a) * 1600, y + Math.sin(a) * 1600, 30, hue(i * 18), 0.022);
+        });
+      }
+      for (let i = 0; i < 7; i++) later(i * 60, () => wave(x, y, hue(i * 51), 1000));
+      if (foods.length) bite([...foods]);
+      if (boss) damageBoss(NOVA_DMG, tileCentre(boss.body[0].x), tileCentre(boss.body[0].y));
+    }
+
+    /* --- Mutations ------------------------------------------------------------ */
+    function dropPods() {
+      podsDueAt = 0;
+      const wanted = Object.keys(MUTATIONS).filter(id => !mutations.has(id));
+      for (let i = 0; i < POD_COUNT && wanted.length; i++) {
+        const id = wanted.splice(Math.floor(Math.random() * wanted.length), 1)[0];
+        // Spread them out, so taking one is a decision and not an accident.
+        let at = null;
+        for (let tries = 0; tries < 40; tries++) {
+          const c = freeCell();
+          if (!c) return;
+          at = c;
+          if (c.y >= 3 && c.x >= 3 && c.x <= TILES - 4
+            && pods.every(p => Math.abs(p.x - c.x) + Math.abs(p.y - c.y) >= 7)) break;
+        }
+        const m = MUTATIONS[id];
+        pods.push({ id, x: at.x, y: at.y, born: clock, labels: podLabels(m) });
+        burst(tileCentre(at.x), tileCentre(at.y), 120, [m.color, C.white], 0.9);
+        wave(tileCentre(at.x), tileCentre(at.y), m.color, 200);
+      }
+      if (pods.length) scream('🧬 CHOOSE YOUR MUTATION 🧬', C.white, 1600);
+      announce('Choose your mutation');
+      sfx('fever');
+    }
+
+    function mutate(pod) {
+      const m = MUTATIONS[pod.id];
+      mutations.add(pod.id);
+      const x = tileCentre(pod.x), y = tileCentre(pod.y);
+      pods.filter(p => p !== pod).forEach(p => burst(tileCentre(p.x), tileCentre(p.y), 90, [MUTATIONS[p.id].color, C.grey], 0.8));
+      pods = [];
+      unlockAchievement('mutant');
+      if (++run.mutations >= 5) unlockAchievement('apex_organism');
+      magnetAt = stormAt = clock;
+      sfx('mutate');
+      scream(`${m.icon} ${m.name} ${m.icon}`, m.color, 1500);
+      announce(m.name);
+      hitStop = Math.max(hitStop, 90);
+      cam.warp = 1;
+      punch({ shake: 40, zoom: 1.25, flash: 0.8, color: m.color, aberration: 10 });
+      rumble(500, 0.9, 0.7);
+      burst(x, y, 500, [m.color, C.white, C.yellow], 1.6);
+      for (let i = 0; i < 4; i++) later(i * 70, () => wave(x, y, m.color, 520));
+    }
+
+    // The ones that work on their own.
+    function updateMutations() {
+      if (podsDueAt && clock >= podsDueAt) dropPods();
+      if (pods.length && clock - pods[0].born >= POD_TTL_MS) pods = [];
+      if (mutations.has('magnet') && clock - magnetAt >= MAGNET_EVERY_MS) {
+        magnetAt = clock;
+        gravityPull(snake[0], 1, MAGNET_REACH);
+      }
+      if (mutations.has('storm') && clock - stormAt >= STORM_EVERY_MS && foods.length) {
+        stormAt = clock;
+        const head = snake[0];
+        const reach = f => Math.abs(f.x - head.x) + Math.abs(f.y - head.y);
+        const f = foods.reduce((best, g) => reach(g) < reach(best) ? g : best);
+        const x = tileCentre(head.x), y = tileCentre(head.y);
+        for (let i = 0; i < 3; i++) lightning(x, y, tileCentre(f.x), tileCentre(f.y), C.cyan);
+        sfx('shock');
+        bite([f]);
+      }
     }
 
     /* --- Bosses --------------------------------------------------------------- */
@@ -2443,7 +2755,7 @@
       const head = b.body[0];
       b.still = true;     // until it actually moves, so the renderer doesn't slide it
       const blocked = (x, y) => !onBoard(x, y)
-        || snake.some(c => c.x === x && c.y === y)
+        || snake.some(c => !airborne(c) && c.x === x && c.y === y)
         || b.body.some((c, i) => i < b.body.length - 1 && c.x === x && c.y === y);
 
       const entering = !onBoard(b.body[2].x, b.body[2].y);
@@ -2627,8 +2939,11 @@
       // The corpse is full of what it stole.
       remains.filter((_, i) => i % 3 === 0).slice(0, 5).forEach(c => spawnFood(rollFoodType(), c, STORM_FOOD_CAP));
 
+      shatter(tileCentre(heart.x), tileCentre(heart.y), 0.7);
+      if (!calm) orbit();
       enterSector(sector + 1);
       startFever();
+      podsDueAt = clock + 1600;
     }
 
     function enterSector(n) {
@@ -2665,9 +2980,10 @@
 
       expireFoods();
       updateMeteors();
+      updateMutations();
       updateBoss(dt);
 
-      if (combo > 0 && clock - lastEatAt > COMBO_WINDOW) combo = 0;
+      if (combo > 0 && clock - lastEatAt > comboWindow()) combo = 0;
 
       if (feverActive) {
         feverTimeLeft -= dt;
@@ -2694,12 +3010,12 @@
        primitive in the world -> bloom chain -> composite: gravitational lensing,
        shockwave refraction, chromatic aberration, glitch, grade, CRT.
 
-       The canvas covers the viewport; `uH` maps the 540-unit world onto it with
-       the same camera transform CSS puts on the rig, so the text canvas and the
-       world shake, zoom and tilt as one.
+       The canvas covers the viewport. `uH` maps the board plane onto it and `uUp`
+       adds height, with the same camera transform CSS puts on the rig, so the text
+       canvas and the world shake, zoom and tilt as one.
        ========================================================================= */
     const glCanvas = $('gl');
-    const PERSPECTIVE = 1400;         // px, shared with the CSS transform on the rig
+    const PERSPECTIVE = 860;          // camera distance in world units, shared with the rig's CSS
     const MAX_SCENE_PIXELS = 2.6e6;   // 1440p-ish; past this the extra pixels don't show
     const BLOOM_LEVELS = 5;
     const MAX_WAVES = 10;
@@ -2822,24 +3138,41 @@
       layout(location = 0) in vec4 seg;
       layout(location = 1) in vec4 prm;
       layout(location = 2) in vec4 tint;
-      uniform mat3 uH; uniform vec2 uView;
+      layout(location = 3) in vec2 lift;     // height of each end above the board
+      uniform mat3 uH; uniform vec3 uUp; uniform vec2 uView; uniform float uScale;
       out vec2 vL; flat out vec4 vPrm, vTint; flat out vec3 vAxis;
+      const float NEAR = .14;
       void main() {
         vec2 c = vec2((gl_VertexID & 1) * 2 - 1, (gl_VertexID & 2) - 1);
-        vec2 d = seg.zw - seg.xy;
-        float len = length(d);
-        vec2 t = len > .001 ? d / len : vec2(1., 0.);
         float R = prm.x + (prm.y == 2. ? prm.z * 4. : 1.5);
-        vL = c * vec2(len * .5 + R, R);
-        vPrm = prm; vTint = tint; vAxis = vec3(t, len * .5);
-        vec2 p = (seg.xy + seg.zw) * .5 + t * vL.x + vec2(-t.y, t.x) * vL.y;
-        if (prm.y == 7.) {
-          float a = seg.z + seg.w * (c.x * .5 + .5), band = prm.z * 4.;
-          vL = vec2(cos(a), sin(a)) * (c.y < 0. ? max(0., prm.x - band) : (prm.x + band) / cos(seg.w * .5));
-          vAxis = vec3(1., 0., 0.);
-          p = seg.xy + vL;
+        vPrm = prm; vTint = tint; vAxis = vec3(1., 0., 0.);
+        vec3 h;
+        if (prm.y == 2. || prm.y == 6. || prm.y == 7. || prm.y == 8.) {
+          // Rings, singularities and shadows lie flat on the board.
+          vL = c * R;
+          if (prm.y == 7.) {
+            float a = seg.z + seg.w * (c.x * .5 + .5), band = prm.z * 4.;
+            vL = vec2(cos(a), sin(a)) * (c.y < 0. ? max(0., prm.x - band) : (prm.x + band) / cos(seg.w * .5));
+          }
+          h = uH * vec3(seg.xy + vL, 1.) + uUp * lift.x;
+        } else {
+          // Everything else faces the camera: project both ends, then build the
+          // quad around them on screen. An end behind the lens is slid along the
+          // segment to just in front of it.
+          vec3 A = uH * vec3(seg.xy, 1.) + uUp * lift.x, B = uH * vec3(seg.zw, 1.) + uUp * lift.y;
+          vL = vec2(0.);
+          if (A.z < NEAR && B.z < NEAR) { gl_Position = vec4(2., 2., 2., 1.); return; }
+          if (A.z < NEAR) A = mix(A, B, (NEAR - A.z) / (B.z - A.z));
+          else if (B.z < NEAR) B = mix(B, A, (NEAR - B.z) / (A.z - B.z));
+          vec2 d = B.xy / B.z - A.xy / A.z;
+          float len = length(d);
+          vec2 t = len > .01 ? d / len : vec2(1., 0.);
+          float reach = len / (uScale * (1. / A.z + 1. / B.z));
+          vAxis = vec3(t, reach);
+          vec3 e = c.x < 0. ? A : B;
+          vL = vec2(c.x * (reach + R), c.y * R);
+          h = vec3(e.xy + (t * c.x + vec2(-t.y, t.x) * c.y) * R * uScale, e.z);
         }
-        vec3 h = uH * vec3(p, 1.);
         gl_Position = vec4(2. * h.x / uView.x - h.z, h.z - 2. * h.y / uView.y, 0., h.z);
       }`;
 
@@ -2895,6 +3228,10 @@
           float t = texture(uAtlas, (cell + clamp(vL / r * .5 + .5, .02, .98)) / vec2(4., 2.)).a * vTint.a;
           o = vec4(c * t, t);
 
+        } else if (kind == 8) {                // shadow
+          float f = max(0., 1. - u);
+          o = vec4(0., 0., 0., smoothstep(0., .8, f) * vTint.a);
+
         } else {                               // singularity
           float a = atan(vL.y, vL.x);
           float dark = 1. - smoothstep(.4, .47, u);
@@ -2934,8 +3271,8 @@
       uniform vec2 uView;
       uniform vec4 uWave[${MAX_WAVES}], uWell[${MAX_WELLS}];
       uniform int uWaves, uWells;
-      uniform float uTime, uAberration, uGlitch, uChrono, uHold, uDead, uFlash, uBeat;
-      uniform vec3 uFlashColor;
+      uniform float uTime, uAberration, uGlitch, uChrono, uHold, uDead, uFlash, uBeat, uShatter;
+      uniform vec3 uFlashColor; uniform vec2 uImpact;
       ${GLSL_NOISE}
       vec3 aces(vec3 x) { return clamp(x * (2.51 * x + .03) / (x * (2.43 * x + .59) + .14), 0., 1.); }
       void main() {
@@ -2953,6 +3290,24 @@
           float g = h21(vec2(row, floor(uTime * 22.)));
           if (g > 1. - uGlitch * .45) off.x += (h21(vec2(row, 9.)) - .5) * 130. * uGlitch;
         }
+        // Reality as a pane of glass: voronoi shards, each showing its own slightly
+        // wrong piece of the picture, finer and wilder towards the impact.
+        float crack = 0., facet = 1.;
+        if (uShatter > .01) {
+          float size = uView.y / 6.5;
+          vec2 s = (p - uImpact) / size, cell = floor(s), best = vec2(0.);
+          float d1 = 9., d2 = 9.;
+          for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
+            vec2 id = cell + vec2(x, y);
+            float d = length(id + vec2(h21(id), h21(id + 31.7)) - s);
+            if (d < d1) { d2 = d1; d1 = d; best = id; } else if (d < d2) d2 = d;
+          }
+          float force = uShatter * (.45 + .9 * exp(-length(s) * .35));
+          vec2 kick = vec2(h21(best + 7.1), h21(best + 19.3)) - .5;
+          off += kick * size * .85 * force + normalize(best + .01) * size * .22 * force;
+          facet = 1. + (h21(best + 3.3) - .5) * 1.1 * force;
+          crack = smoothstep(.055, 0., d2 - d1) * force;
+        }
         vec2 uv = vUv + vec2(off.x, -off.y) / uView;
         vec2 ca = (vUv - .5) * uAberration + vec2(uGlitch * .006, 0.);
         vec3 c = vec3(texture(uScene, uv + ca).r, texture(uScene, uv).g, texture(uScene, uv - ca).b);
@@ -2963,6 +3318,7 @@
         c = mix(c, vec3(l) * vec3(1.15, .75, .8), uHold * .7);
         c = mix(c, l * vec3(1.5, .16, .2), uDead * .7);
 
+        c = c * facet + vec3(.75, .9, 1.) * crack * 1.6;
         vec2 k = vUv - .5;
         float vig = dot(k, k);
         c *= 1. - vig * .85;
@@ -2976,13 +3332,13 @@
         o = vec4(mix(c, uFlashColor, uFlash), 1.);
       }`;
 
-    const KIND = { glow: 0, solid: 1, ring: 2, plasma: 3, beam: 4, icon: 5, hole: 6, wedge: 7 };
-    const FLOATS = 12;
+    const KIND = { glow: 0, solid: 1, ring: 2, plasma: 3, beam: 4, icon: 5, hole: 6, wedge: 7, shadow: 8 };
+    const FLOATS = 14;
     const MAX_INSTANCES = 22000;
     const inst = new Float32Array(MAX_INSTANCES * FLOATS);
     let instCount = 0;
 
-    function put(x0, y0, x1, y1, r, kind, p1, p2, c, a) {
+    function put(x0, y0, x1, y1, r, kind, p1, p2, c, a, z0 = 0, z1 = z0) {
       if (instCount >= MAX_INSTANCES) return;
       const o = instCount++ * FLOATS;
       inst[o] = x0;
@@ -2997,28 +3353,31 @@
       inst[o + 9] = c.g;
       inst[o + 10] = c.b;
       inst[o + 11] = a;
+      inst[o + 12] = z0;
+      inst[o + 13] = z1;
     }
 
-    // The drawing vocabulary the scene is written in. FLAT_PEN below is the same
-    // set of calls on a plain 2D canvas.
+    // The drawing vocabulary the scene is written in. `z` is height above the
+    // board. FLAT_PEN below is the same set of calls on a plain 2D canvas.
     const GPU_PEN = {
-      glow(x, y, r, c, a) { put(x, y, x, y, r, KIND.glow, 0, 0, c, a); },
-      streak(x0, y0, x1, y1, r, c, a) { put(x0, y0, x1, y1, r, KIND.glow, 0, 0, c, a); },
-      orb(x, y, r, c, a = 1, rim = 0.6) { put(x, y, x, y, r, KIND.solid, rim, 0, c, a); },
-      rod(x0, y0, x1, y1, r, c, a = 1, rim = 0.6) { put(x0, y0, x1, y1, r, KIND.solid, rim, 0, c, a); },
-      plasma(x, y, r, c, a, seed) { put(x, y, x, y, r, KIND.plasma, seed, 0, c, a); },
-      ring(x, y, r, w, c, a, arc = 1.1) {
+      glow(x, y, r, c, a, z = 0) { put(x, y, x, y, r, KIND.glow, 0, 0, c, a, z); },
+      streak(x0, y0, x1, y1, r, c, a, z0 = 0, z1 = z0) { put(x0, y0, x1, y1, r, KIND.glow, 0, 0, c, a, z0, z1); },
+      orb(x, y, r, c, a = 1, rim = 0.6, z = 0) { put(x, y, x, y, r, KIND.solid, rim, 0, c, a, z); },
+      rod(x0, y0, x1, y1, r, c, a = 1, rim = 0.6, z0 = 0, z1 = z0) { put(x0, y0, x1, y1, r, KIND.solid, rim, 0, c, a, z0, z1); },
+      plasma(x, y, r, c, a, seed, z = 0) { put(x, y, x, y, r, KIND.plasma, seed, 0, c, a, z); },
+      ring(x, y, r, w, c, a, arc = 1.1, z = 0) {
         if (r < 60) {
-          put(x, y, x, y, r, KIND.ring, w, arc, c, a);
+          put(x, y, x, y, r, KIND.ring, w, arc, c, a, z);
           return;
         }
         const wedges = Math.min(48, Math.ceil(r / 14));
         const sweep = Math.PI * 2 / wedges;
-        for (let i = 0; i < wedges; i++) put(x, y, i * sweep, sweep, r, KIND.wedge, w, arc, c, a);
+        for (let i = 0; i < wedges; i++) put(x, y, i * sweep, sweep, r, KIND.wedge, w, arc, c, a, z);
       },
-      beam(x0, y0, x1, y1, r, c, a, seed) { put(x0, y0, x1, y1, r, KIND.beam, seed, 0, c, a); },
-      icon(i, x, y, r, c, a) { put(x, y, x, y, r, KIND.icon, i, 0, c, a); },
-      hole(x, y, r, c, a) { put(x, y, x, y, r, KIND.hole, 0, 0, c, a); }
+      beam(x0, y0, x1, y1, r, c, a, seed, z = 0) { put(x0, y0, x1, y1, r, KIND.beam, seed, 0, c, a, z); },
+      icon(i, x, y, r, c, a, z = 0) { put(x, y, x, y, r, KIND.icon, i, 0, c, a, z); },
+      hole(x, y, r, c, a, z = 0) { put(x, y, x, y, r, KIND.hole, 0, 0, c, a, z); },
+      shadow(x, y, r, a) { put(x, y, x, y, r, KIND.shadow, 0, 0, C.black, a); }
     };
 
     // Food icons, drawn once into a 4x2 sheet. Paths rather than emoji: every OS
@@ -3101,7 +3460,10 @@
     let gl = null;
     let gpu = null;           // programs, buffers and textures; null when there's no context
     let targets = null;       // render targets at the current size
-    const H = new Float32Array(9);
+    const H = new Float32Array(9);    // board plane -> screen, homogeneous
+    const up = new Float32Array(3);   // what one unit of height adds to that
+    // The camera as it stands this frame, after shake, modes and cinematics.
+    const lens = { x: 0, y: 0, pitch: 0, yaw: 0, rot: 0, zoom: 1, focusX: VIEW / 2, focusY: VIEW / 2 };
     const waveUniform = new Float32Array(MAX_WAVES * 4);
     const wellUniform = new Float32Array(MAX_WELLS * 4);
 
@@ -3173,9 +3535,9 @@
         const vao = gl.createVertexArray();
         gl.bindVertexArray(vao);
         gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
-        for (let i = 0; i < 3; i++) {
+        for (let i = 0; i < 4; i++) {
           gl.enableVertexAttribArray(i);
-          gl.vertexAttribPointer(i, 4, gl.FLOAT, false, FLOATS * 4, i * 16);
+          gl.vertexAttribPointer(i, i < 3 ? 4 : 2, gl.FLOAT, false, FLOATS * 4, i * 16);
           gl.vertexAttribDivisor(i, 1);
         }
         const atlas = gl.createTexture();
@@ -3278,6 +3640,8 @@
       if (!instCount) return;
       const u = useProgram(gpu.prim);
       gl.uniformMatrix3fv(u.uH, false, H);
+      gl.uniform3fv(u.uUp, up);
+      gl.uniform1f(u.uScale, view.scale * lens.zoom);
       gl.uniform2f(u.uView, window.innerWidth, window.innerHeight);
       gl.uniform1f(u.uTime, fxTime);
       bindTexture(0, gpu.atlas, u.uAtlas);
@@ -3288,36 +3652,44 @@
       instCount = 0;
     }
 
-    // World -> CSS pixels, as a homography. Mirrors the transform string that
-    // applyCamera() puts on the rig: translate, perspective, rotateX, rotateY,
-    // rotate, scale about the centre of the board.
-    function updateHomography(shakeX, shakeY) {
-      const s = cam.zoom * view.scale;
-      const cr = Math.cos(cam.rot) * s, sr = Math.sin(cam.rot) * s;
-      const cx = Math.cos(cam.tiltX), sx = Math.sin(cam.tiltX);
-      const cy = Math.cos(cam.tiltY), sy = Math.sin(cam.tiltY);
-      const ox = view.x + shakeX, oy = view.y + shakeY;
-      for (let col = 0; col < 2; col++) {
-        const px = col ? -sr : cr, py = col ? cr : sr;
-        const x = cy * px;
-        const y = cx * py + sy * sx * px;
-        const z = sx * py - sy * cx * px;
-        const w = -z / PERSPECTIVE;
-        H[col * 3] = x + ox * w;
-        H[col * 3 + 1] = y + oy * w;
-        H[col * 3 + 2] = w;
-      }
-      const c = VIEW / 2;
-      H[6] = ox - c * (H[0] + H[3]);
-      H[7] = oy - c * (H[1] + H[4]);
-      H[8] = 1 - c * (H[2] + H[5]);
+    // World -> CSS pixels. Mirrors lensTransform() below, which is the same camera
+    // as a CSS transform for the text canvas on the rig.
+    function updateHomography(l) {
+      const s = l.zoom * view.scale, d = PERSPECTIVE * view.scale;
+      const cr = Math.cos(l.rot) * s, sr = Math.sin(l.rot) * s;
+      const cx = Math.cos(l.pitch), sx = Math.sin(l.pitch);
+      const cy = Math.cos(l.yaw), sy = Math.sin(l.yaw);
+      const ox = view.x + l.x, oy = view.y + l.y;
+      // Where a world axis (already scaled and rolled) ends up after the two tilts.
+      const place = (out, at, px, py, pz) => {
+        const x = cy * px + sy * pz;
+        const back = -sy * px + cy * pz;
+        const y = cx * py - sx * back;
+        const w = -(sx * py + cx * back) / d;
+        out[at] = x + ox * w;
+        out[at + 1] = y + oy * w;
+        out[at + 2] = w;
+      };
+      place(H, 0, cr, sr, 0);
+      place(H, 3, -sr, cr, 0);
+      place(up, 0, 0, 0, s);
+      H[6] = ox - (l.focusX * H[0] + l.focusY * H[3]);
+      H[7] = oy - (l.focusX * H[1] + l.focusY * H[4]);
+      H[8] = 1 - (l.focusX * H[2] + l.focusY * H[5]);
+    }
+
+    function lensTransform(l) {
+      const px = n => `${n.toFixed(2)}px`;
+      return `translate(${px(l.x)}, ${px(l.y)}) perspective(${px(PERSPECTIVE * view.scale)}) `
+        + `rotateX(${l.pitch.toFixed(4)}rad) rotateY(${l.yaw.toFixed(4)}rad) rotate(${l.rot.toFixed(4)}rad) scale(${l.zoom.toFixed(4)}) `
+        + `translate(${px((VIEW / 2 - l.focusX) * view.scale)}, ${px((VIEW / 2 - l.focusY) * view.scale)})`;
     }
 
     // Loads the live waves and wells into the uniform arrays, in world units for
     // the board's grid or in screen pixels for the refraction pass.
     function loadDistortion(u, onScreen) {
       const n = Math.min(waves.length, MAX_WAVES);
-      const zoom = view.scale * cam.zoom;
+      const zoom = view.scale * lens.zoom;
       const place = (out, i, x, y) => {
         const w = H[2] * x + H[5] * y + H[8];
         out[i * 4] = onScreen ? (H[0] * x + H[3] * y + H[6]) / w : x;
@@ -3345,9 +3717,10 @@
     // Snaps open, holds, collapses.
     const wellStrength = w => Math.min(1, (1 - w.life) * 12) * Math.min(1, w.life * 3);
 
-    function renderGpu(shakeX, shakeY) {
+    const starLens = { x: 0, y: 0, pitch: 0, yaw: 0, rot: 0, zoom: 1, focusX: VIEW / 2, focusY: VIEW / 2 };
+
+    function renderGpu() {
       const { scene, tunnel, bloom } = targets;
-      updateHomography(shakeX, shakeY);
       instCount = 0;
       gl.disable(gl.BLEND);
       gl.bindVertexArray(gpu.emptyVao);
@@ -3356,8 +3729,8 @@
       drawTo(tunnel);
       gl.uniform2f(u.uRes, tunnel.w, tunnel.h);
       gl.uniform2f(u.uCentre,
-        (view.x / window.innerWidth * 2 - 1) * tunnel.w / tunnel.h + cam.tiltY * 2.5,
-        1 - view.y / window.innerHeight * 2 + cam.tiltX * 2.5);
+        (view.x / window.innerWidth * 2 - 1) * tunnel.w / tunnel.h + lens.yaw * 2.5,
+        1 - view.y / window.innerHeight * 2 + lens.pitch * 0.6);
       gl.uniform1f(u.uTime, fxTime);
       gl.uniform1f(u.uTravel, travel);
       gl.uniform1f(u.uBeat, beat);
@@ -3377,7 +3750,14 @@
 
       gl.enable(gl.BLEND);
       gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+      // Stars streak out of the middle of the screen whatever the board is doing.
+      starLens.x = lens.x;
+      starLens.y = lens.y;
+      updateHomography(starLens);
       drawStars();
+      flushInstances();
+      updateHomography(lens);
+      drawBackdrop(GPU_PEN);
       flushInstances();
 
       gl.bindVertexArray(gpu.emptyVao);
@@ -3436,6 +3816,9 @@
       gl.uniform1f(u.uChrono, mood.chrono);
       gl.uniform1f(u.uHold, mood.hold);
       gl.uniform1f(u.uDead, mood.dead);
+      gl.uniform1f(u.uShatter, calm ? 0 : cam.shatter);
+      const iw = H[2] * cam.impactX + H[5] * cam.impactY + H[8];
+      gl.uniform2f(u.uImpact, (H[0] * cam.impactX + H[3] * cam.impactY + H[6]) / iw, (H[1] * cam.impactX + H[4] * cam.impactY + H[7]) / iw);
       gl.uniform1f(u.uFlash, calm ? 0 : Math.min(0.9, cam.flash));
       gl.uniform3f(u.uFlashColor, 0.55 + cam.flashColor.r * 0.45, 0.55 + cam.flashColor.g * 0.45, 0.55 + cam.flashColor.b * 0.45);
       loadDistortion(u, true);
@@ -3463,23 +3846,25 @@
     const canvas = $('game');
     const ctx = canvas.getContext('2d');
 
+    // Height becomes an upwards offset and a little size, which is all a top-down
+    // view needs to read as a jump.
     const FLAT_PEN = {
       glow() {},
       streak() {},
-      orb(x, y, r, c, a = 1) {
+      orb(x, y, r, c, a = 1, rim = 0, z = 0) {
         ctx.globalAlpha = a;
         ctx.fillStyle = c.css;
         ctx.beginPath();
-        ctx.arc(x, y, r, 0, Math.PI * 2);
+        ctx.arc(x, y - z * 0.35, r * (1 + z / 260), 0, Math.PI * 2);
         ctx.fill();
       },
-      rod(x0, y0, x1, y1, r, c, a = 1) {
+      rod(x0, y0, x1, y1, r, c, a = 1, rim = 0, z0 = 0, z1 = z0) {
         ctx.globalAlpha = a;
         ctx.strokeStyle = c.css;
         ctx.lineWidth = r * 2;
         ctx.beginPath();
-        ctx.moveTo(x0, y0);
-        ctx.lineTo(x1, y1);
+        ctx.moveTo(x0, y0 - z0 * 0.35);
+        ctx.lineTo(x1, y1 - z1 * 0.35);
         ctx.stroke();
       },
       plasma(x, y, r, c, a) {
@@ -3502,12 +3887,14 @@
       hole(x, y, r, c, a) {
         this.orb(x, y, r * 0.5, C.black, a);
         this.ring(x, y, r * 0.55, 3, c, a);
-      }
+      },
+      shadow(x, y, r, a) { this.orb(x, y, r * 0.6, C.black, a * 0.7); }
     };
 
     // Where the head is drawn right now, and which way it's facing (smoothed).
     let headX = VIEW / 2, headY = VIEW / 2;
     let faceX = 0, faceY = -1;
+    let headZ = 0;
     let hydraOut = 0;       // 0..1, how far the extra heads have grown
     let travel = 0;         // distance flown down the tunnel
     const palette = { a: [...SECTORS[0].a], b: [...SECTORS[0].b], c: [...SECTORS[0].c] };
@@ -3519,6 +3906,12 @@
     const MAX_SAMPLES = Math.ceil(TILES * TILES / BODY_STEP) + 8;
     const bodyX = new Float32Array(MAX_SAMPLES);
     const bodyY = new Float32Array(MAX_SAMPLES);
+    const bodyZ = new Float32Array(MAX_SAMPLES);
+    // Samples above this are drawn after everything on the ground, so an arch
+    // passes over what's under it.
+    const LIFTED = 6;
+    const RIDE_HEIGHT = 9;                  // how far a body's spine sits off the board
+    const cellHeight = c => c.z || (onBoard(c.x, c.y) ? 0 : -95);
 
     // Fills bodyX/bodyY from head to tail and returns the sample count. `t` is
     // progress through the tick, 0 to 1; `ghost` is the cell the tail just left.
@@ -3539,6 +3932,10 @@
         if (Math.abs(b.y - a.y) > 1) y = f < 0.5 ? a.y + Math.sign(a.y - b.y) * f : b.y + Math.sign(b.y - a.y) * (1 - f);
         bodyX[n] = tileCentre(x);
         bodyY[n] = tileCentre(y);
+        // Eased, so it leaves and meets the ground smoothly. Cells off the edge hang
+        // below it, which is how a boss climbs over the side.
+        const e = f * f * (3 - 2 * f), za = cellHeight(a);
+        bodyZ[n] = za + (cellHeight(b) - za) * e;
         n++;
       }
       return n;
@@ -3552,37 +3949,46 @@
 
     const bodyColor = i => hue(rainbowHue + i * BODY_STEP * (feverActive ? 25 : 14));
 
-    function drawSerpentBody(pen, n, from, radius, colorOf) {
-      for (let i = from; i < n; i += 2) pen.glow(bodyX[i], bodyY[i], radius * 2.6, colorOf(i), 0.1 + mood.fever * 0.08);
+    // Draws either the part of a body on the ground or the part in the air.
+    function drawSerpentBody(pen, n, from, radius, colorOf, lifted = false) {
+      for (let i = from; i < n; i += 2) {
+        const z = bodyZ[i];
+        if (z > LIFTED !== lifted) continue;
+        if (lifted) pen.shadow(bodyX[i] + z * 0.12, bodyY[i] + z * 0.3, radius * 2.1, 0.75);
+        else pen.glow(bodyX[i], bodyY[i], radius * 2.6, colorOf(i), 0.1 + mood.fever * 0.08);
+      }
       for (let i = n - 1; i >= from; i--) {
+        if (bodyZ[i] > LIFTED !== lifted) continue;
+        const z = bodyZ[i] + RIDE_HEIGHT;
         const taper = Math.min(1, 0.32 + (n - 1 - i) * 0.07);
         const r = radius * taper * (i % 3 ? 0.9 : 1.04) * (1 + swell(i * BODY_STEP) * 0.4);
-        pen.orb(bodyX[i], bodyY[i], r, colorOf(i), 1, 0.8);
+        pen.orb(bodyX[i], bodyY[i], r, colorOf(i), 1, 0.8, z);
         // Vertebrae, lit from inside.
-        if (i % 3 === 0) pen.glow(bodyX[i], bodyY[i], r * 0.6, C.white, 0.4 + mood.fever * 0.3);
+        if (i % 3 === 0) pen.glow(bodyX[i], bodyY[i], r * 0.6, C.white, 0.4 + mood.fever * 0.3, z + r * 0.6);
       }
     }
 
-    // `open` is the jaw angle in radians.
-    function drawSerpentHead(pen, x, y, fx, fy, size, c, eyes, open, a = 1) {
+    // `open` is the jaw angle in radians, `base` the height of the neck.
+    function drawSerpentHead(pen, x, y, fx, fy, size, c, eyes, open, a = 1, base = 0) {
       const sx = -fy, sy = fx;
+      const z = base + RIDE_HEIGHT + 3 * size;
       const at = (forward, side) => [x + (fx * forward + sx * side) * size, y + (fy * forward + sy * side) * size];
-      pen.glow(x, y, 46 * size, c, 0.3 * a);
+      pen.glow(x, y, 46 * size, c, 0.3 * a, z);
       for (const s of [-1, 1]) {
         const [hx, hy] = at(-3, s * 8), [tx, ty] = at(-19, s * 15);
-        pen.rod(hx, hy, tx, ty, 2.6 * size, C.ice, a, 1);
+        pen.rod(hx, hy, tx, ty, 2.6 * size, C.ice, a, 1, z + 5 * size, z + 21 * size);
         const [jx, jy] = at(Math.cos(open) * 17, s * (Math.sin(open) * 17 + 4));
         const [bx, by] = at(2, s * 5);
-        pen.rod(bx, by, jx, jy, 5.2 * size, c, a, 1);
+        pen.rod(bx, by, jx, jy, 5.2 * size, c, a, 1, z, z - 3 * size);
       }
-      pen.orb(x, y, 14 * size, c, a, 1.5);
+      pen.orb(x, y, 14 * size, c, a, 1.5, z);
       const [nx, ny] = at(8, 0);
-      pen.orb(nx, ny, 9 * size, c, a, 1.5);
+      pen.orb(nx, ny, 9 * size, c, a, 1.5, z);
       for (const s of [-1, 1]) {
         const [ex, ey] = at(5, s * 7);
-        pen.orb(ex, ey, 4.4 * size, C.black, a, 0);
-        pen.orb(ex, ey, 2.9 * size, eyes, a, 2);
-        pen.glow(ex, ey, 13 * size, eyes, 0.8 * a);
+        pen.orb(ex, ey, 4.4 * size, C.black, a, 0, z + 7 * size);
+        pen.orb(ex, ey, 2.9 * size, eyes, a, 2, z + 8 * size);
+        pen.glow(ex, ey, 13 * size, eyes, 0.8 * a, z + 8 * size);
       }
     }
 
@@ -3598,9 +4004,15 @@
       const from = gameOver ? Math.floor(deadFor / VAPOR_MS / BODY_STEP) : 0;
       if (from >= n) return;
 
+      headZ = bodyZ[0];
+      const arched = snake.some(airborne);
       if (n > 6) drawWings(pen, n);
       drawSerpentBody(pen, n, from, 11.5, bodyColor);
-      if (from) return;
+      if (from) {
+        if (arched) drawSerpentBody(pen, n, from, 11.5, bodyColor, true);
+        return;
+      }
+      if (mutations.has('mirror')) drawClone(pen, n);
 
       // Mouth opens as a core comes within reach ahead.
       let open = 0.12;
@@ -3613,10 +4025,31 @@
       }
       const c = bodyColor(0);
       if (hydraOut > 0.01) drawHydraHeads(pen, c, open);
-      drawSerpentHead(pen, headX, headY, faceX, faceY, 1 + beat * 0.06, c, C.red, open);
+      const flying = headZ > LIFTED;
+      const head = () => drawSerpentHead(pen, headX, headY, faceX, faceY, 1 + beat * 0.06, c, C.red, open, 1, headZ);
+      if (!flying) head();
+      if (arched) drawSerpentBody(pen, n, 0, 11.5, bodyColor, true);
+      if (flying) {
+        head();
+        // Where it's going to come down.
+        const down = Math.max(0, (airTiles + (landing ? 1 : 0)) * GRID);
+        pen.ring(headX + direction.x * down, headY + direction.y * down, slamRadius() * GRID + 12, 2.5, C.cyan, 0.7);
+      }
       if (hydraLeft > 0) pen.ring(headX, headY, 27, 2.2, C.teal, 0.9, hydraLeft / HYDRA_MS);
       if (chronoLeft > 0) pen.ring(headX, headY, 32, 2.2, C.ice, 0.9, chronoLeft / CHRONO_MS);
       if (hold) pen.ring(headX, headY, 24 + hold.left * 0.16, 3, C.red, 1);
+    }
+
+    // The mirrored twin: the same body through the centre of the board.
+    function drawClone(pen, n) {
+      const a = 0.42 + beat * 0.12;
+      for (let i = n - 1; i >= 0; i -= 1) {
+        const taper = Math.min(1, 0.32 + (n - 1 - i) * 0.07);
+        const x = VIEW - bodyX[i], y = VIEW - bodyY[i];
+        pen.orb(x, y, 10 * taper, C.purple, a, 2, bodyZ[i] + RIDE_HEIGHT);
+        if (i % 3 === 0) pen.glow(x, y, 24, C.purple, 0.22, bodyZ[i] + RIDE_HEIGHT);
+      }
+      drawSerpentHead(pen, VIEW - headX, VIEW - headY, -faceX, -faceY, 0.95, C.purple, C.white, 0.3, a + 0.2, headZ);
     }
 
     function drawHydraHeads(pen, c, open) {
@@ -3632,10 +4065,11 @@
           const t = k / 9, i = 1 - t;
           const x = i * i * bodyX[root] + 2 * i * t * mx + t * t * hx;
           const y = i * i * bodyY[root] + 2 * i * t * my + t * t * hy;
-          pen.glow(x, y, 20, C.teal, 0.25 * hydraOut);
-          pen.orb(x, y, 8 - t * 1.5, C.teal, hydraOut, 1);
+          const z = RIDE_HEIGHT + Math.sin(t * Math.PI) * 26 * hydraOut + headZ * t;
+          pen.glow(x, y, 20, C.teal, 0.25 * hydraOut, z);
+          pen.orb(x, y, 8 - t * 1.5, C.teal, hydraOut, 1, z);
         }
-        drawSerpentHead(pen, hx, hy, faceX, faceY, 0.8 * hydraOut, C.teal, C.yellow, open, hydraOut);
+        drawSerpentHead(pen, hx, hy, faceX, faceY, 0.8 * hydraOut, C.teal, C.yellow, open, hydraOut, headZ);
       }
     }
 
@@ -3650,7 +4084,8 @@
           const len = (96 - k * 8) * mood.fever;
           const dx = faceX * Math.cos(a) - faceY * Math.sin(a);
           const dy = faceX * Math.sin(a) + faceY * Math.cos(a);
-          pen.streak(bodyX[i], bodyY[i], bodyX[i] + dx * len, bodyY[i] + dy * len, 11, hue(rainbowHue * 2 + k * 34), 0.5);
+          pen.streak(bodyX[i], bodyY[i], bodyX[i] + dx * len, bodyY[i] + dy * len, 11, hue(rainbowHue * 2 + k * 34), 0.5,
+            bodyZ[i] + 12, bodyZ[i] + 12 + (70 + flap * 130) * mood.fever);
         }
       }
     }
@@ -3668,13 +4103,14 @@
         const ux = dx / len, uy = dy / len;
         const size = 24 * Math.min(1, (n - i) * 0.09) * (1 + beat * 0.12);
         for (const s of [-1, 1]) {
-          pen.rod(bodyX[i], bodyY[i], bodyX[i] - uy * s * size - ux * 9, bodyY[i] + ux * s * size - uy * 9, 2.4, colorOf(0), 1, 1);
+          pen.rod(bodyX[i], bodyY[i], bodyX[i] - uy * s * size - ux * 9, bodyY[i] + ux * s * size - uy * 9, 2.4, colorOf(0), 1, 1,
+            bodyZ[i] + RIDE_HEIGHT, bodyZ[i] + RIDE_HEIGHT + size);
         }
       }
       drawSerpentBody(pen, n, 0, 13.5, colorOf);
       const len = Math.hypot(bodyX[0] - bodyX[1], bodyY[0] - bodyY[1]) || 1;
       drawSerpentHead(pen, bodyX[0], bodyY[0], (bodyX[0] - bodyX[1]) / len, (bodyY[0] - bodyY[1]) / len,
-        1.35, colorOf(0), C.yellow, 0.45 + Math.sin(fxTime * 9) * 0.25);
+        1.35, colorOf(0), C.yellow, 0.45 + Math.sin(fxTime * 9) * 0.25, 1, bodyZ[0]);
     }
 
     // Draw alpha for a core: 1, or a flicker that speeds up through the last
@@ -3694,14 +4130,18 @@
       const pulse = lowGraphics ? 0 : Math.sin(fxTime * 6 + f.phase) * 1.2 + beat * 1.8;
       const r = (11.5 + pulse) * pop;
 
-      pen.glow(x, y, r * 3.2, c, 0.38 * a);
+      const z = 16 + Math.sin(fxTime * 3 + f.phase) * 5;
+      pen.shadow(x + 3, y + 8, r * 1.5, 0.6);
+      pen.glow(x, y, r * 3.2, c, 0.38 * a, z);
+      // Special matter throws a shaft of light straight up.
+      if (f.type !== 'normal') pen.streak(x, y, x, y, f.type === 'omega' ? 15 : 8, c, 0.42 * a, z, f.type === 'omega' ? 330 : 130);
       // Lifetime ring: drains clockwise from 12 o'clock. It's gameplay
       // information, so LOW draws it too.
-      if (spec.ttl) pen.ring(x, y, r + 6, 2, c, a, Math.max(0.001, left / spec.ttl));
+      if (spec.ttl) pen.ring(x, y, r + 6, 2, c, a, Math.max(0.001, left / spec.ttl), z);
 
-      if (f.type === 'blackhole') pen.hole(x, y, r * 2, c, a);
-      else pen.plasma(x, y, r, c, a, f.phase);
-      if (spec.glyph >= 0) pen.icon(spec.glyph, x, y, r * 0.92, C.black, a);
+      if (f.type === 'blackhole') pen.hole(x, y, r * 2, c, a, z);
+      else pen.plasma(x, y, r, c, a, f.phase, z);
+      if (spec.glyph >= 0) pen.icon(spec.glyph, x, y, r * 0.92, C.black, a, z);
       if (f.type === 'normal') return;
 
       // Satellites on special matter only, so a nuke reads differently from a
@@ -3711,9 +4151,38 @@
         const angle = fxTime * 4.5 + f.phase + k / moons * Math.PI * 2;
         const mx = x + Math.cos(angle) * (r + 12), my = y + Math.sin(angle) * (r + 12);
         const mc = f.type === 'omega' ? hue(k * 60 + rainbowHue) : c;
-        pen.orb(mx, my, 2.4, mc, a, 1);
-        pen.glow(mx, my, 9, mc, 0.8 * a);
+        const mz = z + Math.sin(angle * 1.7) * 12;
+        pen.orb(mx, my, 2.4, mc, a, 1, mz);
+        pen.glow(mx, my, 9, mc, 0.8 * a, mz);
       }
+    }
+
+    // Name and effect, rasterised once when the pod lands.
+    function podLabels(m) {
+      return [[`${m.icon} ${m.name}`, 17, m.color], [m.what, 12, C.white]].map(([text, size, c]) => {
+        ctx.font = floatFont(size);
+        return renderLabel(text, size, ctx.measureText(text).width, c, document.createElement('canvas'));
+      });
+    }
+
+    function drawPod(pen, p) {
+      const c = MUTATIONS[p.id].color;
+      const x = tileCentre(p.x), y = tileCentre(p.y);
+      const age = clock - p.born;
+      const a = POD_TTL_MS - age < 3000 && !calm ? 0.6 + 0.4 * Math.sin(age * 0.02) : 1;
+      const z = 26 + Math.sin(age * 0.004) * 7;
+      pen.shadow(x, y + 6, 30, 0.7);
+      pen.streak(x, y, x, y, 26, c, 0.5 * a, 0, 420);
+      pen.glow(x, y, 60, c, 0.4 * a, z);
+      pen.ring(x, y, 24 + beat * 4, 2.5, c, a, Math.max(0.001, 1 - age / POD_TTL_MS));
+      // A double helix winding up around the core.
+      for (let k = 0; k < 14; k++) {
+        const turn = age * 0.005 + k * 0.55, h = 8 + k * 7;
+        for (const s of [0, Math.PI]) {
+          pen.orb(x + Math.cos(turn + s) * 15, y + Math.sin(turn + s) * 15, 3.2, s ? C.white : c, a, 1.4, h);
+        }
+      }
+      pen.plasma(x, y, 11, c, a, p.x, z);
     }
 
     // Everything on the board, back to front.
@@ -3740,13 +4209,15 @@
         pen.hole(w.x, w.y, 78 * s, C.purple, Math.min(1, s * 1.5));
       }
       for (const f of foods) drawFood(pen, f);
+      for (const p of pods) drawPod(pen, p);
       if (boss) drawBoss(pen);
       drawSnake(pen);
       for (const s of bolts) {
-        pen.glow(s.x, s.y, 26, s.c, 1);
-        pen.orb(s.x, s.y, 5, C.white, 1, 1);
+        const z = 20 + Math.sin(Math.min(1, s.age / 30) * Math.PI) * 80;
+        pen.glow(s.x, s.y, 26, s.c, 1, z);
+        pen.orb(s.x, s.y, 5, C.white, 1, 1, z);
       }
-      for (const b of beams) pen.beam(b.x0, b.y0, b.x1, b.y1, b.r * (0.35 + 0.65 * b.life), b.c, Math.min(1, b.life * 1.4), b.seed);
+      for (const b of beams) pen.beam(b.x0, b.y0, b.x1, b.y1, b.r * (0.35 + 0.65 * b.life), b.c, Math.min(1, b.life * 1.4), b.seed, 14);
       for (const a of arcs) drawLightning(pen, a);
       for (const w of waves) pen.ring(w.x, w.y, w.r, 3 + w.r * 0.018, w.c, w.life * w.life * 0.9);
       for (const t of floatingTexts) {
@@ -3757,18 +4228,20 @@
     // Re-jittered on every draw, so a bolt crawls for as long as it lives.
     function drawLightning(pen, a) {
       const steps = 9;
-      let px = a.x0, py = a.y0;
+      let px = a.x0, py = a.y0, pz = 10;
       for (let i = 1; i <= steps; i++) {
         const t = i / steps;
         const wild = i < steps ? 34 : 0;
         const x = a.x0 + (a.x1 - a.x0) * t + (Math.random() - 0.5) * wild;
         const y = a.y0 + (a.y1 - a.y0) * t + (Math.random() - 0.5) * wild;
-        pen.streak(px, py, x, y, 13 * a.life, a.c, a.life);
+        const z = Math.sin(t * Math.PI) * 46 + 10;
+        pen.streak(px, py, x, y, 13 * a.life, a.c, a.life, pz, z);
         if (Math.random() < 0.25) {
-          pen.streak(x, y, x + (Math.random() - 0.5) * 70, y + (Math.random() - 0.5) * 70, 7 * a.life, a.c, a.life * 0.8);
+          pen.streak(x, y, x + (Math.random() - 0.5) * 70, y + (Math.random() - 0.5) * 70, 7 * a.life, a.c, a.life * 0.8, z, z + Math.random() * 60);
         }
         px = x;
         py = y;
+        pz = z;
       }
     }
 
@@ -3780,6 +4253,7 @@
         const wobble = 1 + 0.07 * Math.sin(a * 5 + fxTime);
         bodyX[i] = VIEW / 2 + Math.cos(a) * 205 * wobble;
         bodyY[i] = VIEW / 2 + Math.sin(a) * 205 * wobble;
+        bodyZ[i] = 0;
       }
       drawSerpentBody(pen, n, 0, 13, i => hue(rainbowHue + i * 2.2));
       const len = Math.hypot(bodyX[0] - bodyX[1], bodyY[0] - bodyY[1]) || 1;
@@ -3791,7 +4265,7 @@
 
     // Straight into the instance buffer: with ten thousand live this is the hot loop.
     function drawParticles() {
-      const { x, y, vx, vy, life, size, r, g, b } = parts;
+      const { x, y, z, vx, vy, vz, life, size, r, g, b } = parts;
       for (let i = 0; i < parts.n && instCount < MAX_INSTANCES; i++) {
         const o = instCount++ * FLOATS;
         inst[o] = x[i];
@@ -3806,6 +4280,8 @@
         inst[o + 9] = g[i];
         inst[o + 10] = b[i];
         inst[o + 11] = Math.min(1, life[i] * 1.3);
+        inst[o + 12] = z[i];
+        inst[o + 13] = z[i] - vz[i] * 1.6;
       }
     }
 
@@ -3813,15 +4289,110 @@
       for (const m of meteors) {
         const p = (clock - m.at) / METEOR_FALL_MS;
         if (p < 0) continue;
+        // Out of the sky behind the camera, straight into the board.
         const back = 1 - p * p;
-        const x = tileCentre(m.x) + 520 * back, y = tileCentre(m.y) - 900 * back;
-        pen.streak(x, y, x + 78, y - 135, 34, C.orange, 0.9);
-        pen.streak(x, y, x + 40, y - 70, 20, C.yellow, 1);
-        pen.orb(x, y, 12, C.ember, 1, 2);
+        const x = tileCentre(m.x) + 260 * back, y = tileCentre(m.y) - 330 * back, z = 560 * back;
+        pen.streak(x, y, x + 40, y - 50, 34, C.orange, 0.9, z, z + 90);
+        pen.streak(x, y, x + 20, y - 25, 20, C.yellow, 1, z, z + 45);
+        pen.orb(x, y, 12, C.ember, 1, 2, z);
         if (isRunning()) {
-          for (let i = 0; i < 3; i++) spark(x, y, 3 + Math.random() * 4, -5 - Math.random() * 6, 0.9, 0.03, 5, i ? C.orange : C.yellow);
+          for (let i = 0; i < 3; i++) spark(x, y, 2 + Math.random() * 3, -3 - Math.random() * 3, 0.9, 0.03, 5, i ? C.orange : C.yellow, z, 6);
         }
       }
+    }
+
+    /* --- Behind and around the board ------------------------------------------ */
+    // The leviathan: something the size of a building, swimming figure-eights
+    // behind the board. It gets faster and angrier when a boss is out.
+    const LEVI_SAMPLES = 92;
+    const leviColors = Array.from({ length: LEVI_SAMPLES }, () => ({ r: 0, g: 0, b: 0, css: '' }));
+    let leviPhase = 0;
+
+    function drawLeviathan(pen) {
+      const at = a => [
+        VIEW / 2 + Math.cos(a) * 930,
+        VIEW / 2 + Math.sin(a * 2) * 380,
+        -560 + Math.sin(a) * 190
+      ];
+      let px = 0, py = 0;
+      for (let i = LEVI_SAMPLES - 1; i >= 0; i--) {
+        const [x, y, z] = at(leviPhase - i * 0.045);
+        const taper = Math.min(1, 0.12 + (LEVI_SAMPLES - 1 - i) * 0.035);
+        const r = 66 * taper * (i % 3 ? 0.92 : 1.06);
+        // Lit by the sector, banded, and dimmed by distance.
+        const c = leviColors[i], band = i % 6 < 3 ? 1 : 0.45, dim = (0.34 + (z + 750) / 1100) * (1 + beat * 0.25);
+        for (const [k, j] of [['r', 0], ['g', 1], ['b', 2]]) {
+          const body = palette.b[j] * band + palette.a[j] * (1 - band);
+          c[k] = (body + ((j ? 0.05 : 1) - body) * mood.boss * 0.7) * dim;
+        }
+        if (mood.fever > 0.5) Object.assign(c, { r: hue(rainbowHue + i * 9).r * dim, g: hue(rainbowHue + i * 9).g * dim, b: hue(rainbowHue + i * 9).b * dim });
+        if (i % 4 === 0 && i > 3 && i < LEVI_SAMPLES - 6) {
+          const len = Math.hypot(x - px, y - py) || 1;
+          const nx = -(y - py) / len, ny = (x - px) / len;
+          for (const s of [-1, 1]) pen.rod(x, y, x + nx * s * r * 1.9, y + ny * s * r * 1.9, 7 * taper, c, 1, 1, z, z + r * 0.9);
+        }
+        pen.orb(x, y, r, c, 1, 1.6, z);
+        if (i % 6 === 0) pen.glow(x, y, r * 0.5, leviColors[i], 1, z + r);
+        px = x;
+        py = y;
+      }
+      const [x, y, z] = at(leviPhase), [bx, by] = at(leviPhase - 0.03);
+      const len = Math.hypot(x - bx, y - by) || 1;
+      drawSerpentHead(pen, x, y, (x - bx) / len, (y - by) / len, 5.6, leviColors[0], mood.boss > 0.4 ? C.red : C.cyan,
+        0.35 + Math.sin(fxTime * 1.7) * 0.2 + mood.boss * 0.3, 1, z);
+    }
+
+    // The soundtrack as a skyline: live spectrum on three sides of the board.
+    const BARS = 24;
+    const spectrum = new Uint8Array(128);
+    const barLevel = new Float32Array(BARS);
+    const barColor = { r: 0, g: 0, b: 0, css: '' };
+
+    function updateSpectrum(realStep) {
+      const live = analyser && isRunning() && !muted;
+      if (live) analyser.getByteFrequencyData(spectrum);
+      for (let i = 0; i < BARS; i++) {
+        const bin = 1 + Math.floor(Math.pow(i / BARS, 1.8) * 84);
+        const now = live ? Math.pow(spectrum[bin] / 255, 1.6) : 0.16 + 0.1 * Math.sin(fxTime * 2.6 + i * 0.8) + beat * 0.3 * (1 - i / BARS);
+        barLevel[i] = Math.max(now, barLevel[i] - 0.035 * realStep);
+      }
+    }
+
+    function drawSkyline(pen) {
+      const gap = 17, high = 120;
+      for (let i = 0; i < BARS; i++) {
+        const h = 5 + barLevel[i] * high;
+        const c = barColor;
+        const t = i / BARS, spin = hue(rainbowHue + i * 12);
+        for (const [k, j] of [['r', 0], ['g', 1], ['b', 2]]) {
+          c[k] = palette.c[j] * (1 - t) + palette.b[j] * t;
+          c[k] += (spin[k] - c[k]) * mood.fever;
+        }
+        const along = (i + 0.5) / BARS * VIEW / 2;
+        const posts = [
+          [VIEW / 2 - along, -gap], [VIEW / 2 + along, -gap],
+          [-gap, VIEW - (i + 0.5) / BARS * VIEW], [VIEW + gap, VIEW - (i + 0.5) / BARS * VIEW]
+        ];
+        for (const [x, y] of posts) {
+          pen.rod(x, y, x, y, 4.2, c, 1, 1.4, -6, h);
+          pen.glow(x, y, 15, c, 0.35 + barLevel[i] * 0.6, h);
+        }
+      }
+    }
+
+    function drawBackdrop(pen) {
+      drawLeviathan(pen);
+      // The slab the board is the top of.
+      barColor.r = palette.b[0] * 0.5;
+      barColor.g = palette.b[1] * 0.5;
+      barColor.b = palette.b[2] * 0.5;
+      const lo = -4, hi = VIEW + 4, corners = [[lo, lo], [hi, lo], [hi, hi], [lo, hi]];
+      corners.forEach(([x, y], i) => {
+        const [nx, ny] = corners[(i + 1) % 4];
+        pen.rod(x, y, nx, ny, 3, barColor, 1, 1.5, -40);
+        pen.rod(x, y, x, y, 3, barColor, 1, 1.5, -40, 0);
+      });
+      drawSkyline(pen);
     }
 
     // Stars rushing past, in front of the tunnel and behind the board.
@@ -3888,8 +4459,8 @@
         ctx.fillRect(0, 0, VIEW, VIEW);
         line('⚡ ENGAGE APOCALYPSE ⚡', 232, DISPLAY(34), C.cyan, 40);
         line('ARROWS / WASD / [A] TO IGNITE', 266, LABEL(14, 900), C.pink);
-        line('SPACE / [A]  DRAGON BREATH', 304, LABEL(12), C.ember, 12);
-        line('P  PAUSE     M  SOUND     F  FULLSCREEN', 326, LABEL(11), C.ice, 12);
+        line('SPACE  DRAGON BREATH     E  HYPERJUMP', 304, LABEL(12), C.ember, 12);
+        line('C  CAMERA    P  PAUSE    M  SOUND    F  FULLSCREEN', 326, LABEL(11), C.ice, 12);
       },
       paused() {
         ctx.fillStyle = 'rgba(2, 0, 10, 0.72)';
@@ -3909,7 +4480,7 @@
         const secs = Math.floor(clock / 1000);
         [
           ['BEST STREAK', run.maxCombo], ['LONGEST CHAIN', run.maxChain], ['BOSSES SLAIN', run.bosses],
-          ['CORES', run.cores], ['LENGTH', run.maxLength], ['TIME', `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}`]
+          ['MUTATIONS', run.mutations], ['LENGTH', run.maxLength], ['TIME', `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}`]
         ].forEach(([label, value], i) => {
           ctx.shadowBlur = 0;
           const x = VIEW / 2 + (i % 3 - 1) * 150, y = 374 + Math.floor(i / 3) * 50;
@@ -3936,7 +4507,7 @@
     function drawOverlay() {
       const menu = currentMenu();
       if (!lowGraphics) {
-        if (!floatingTexts.length && !overlayDirty && menu === overlayShown) return;
+        if (!floatingTexts.length && !pods.length && !overlayDirty && menu === overlayShown) return;
         ctx.clearRect(0, 0, VIEW, VIEW);
       }
       ctx.textAlign = 'center';
@@ -3946,13 +4517,17 @@
         ctx.drawImage(t.sprite, t.x - t.w / 2 * pop, t.y - t.size * 1.2 * pop, t.w * pop, t.h * pop);
       }
       ctx.globalAlpha = 1;
+      for (const p of pods) {
+        const x = Math.max(80, Math.min(VIEW - 80, tileCentre(p.x)));
+        p.labels.forEach((l, i) => ctx.drawImage(l.sprite, x - l.w / 2, tileCentre(p.y) - 62 + i * 19, l.w, l.h));
+      }
       if (menu) {
         ctx.save();
         MENUS[menu]();
         ctx.restore();
       }
       overlayShown = menu;
-      overlayDirty = floatingTexts.length > 0;
+      overlayDirty = floatingTexts.length > 0 || pods.length > 0;
     }
 
     /* =========================================================================
@@ -4008,7 +4583,8 @@
     // Exact up to a million, then 1.23M: a HUD cell only holds so many digits.
     const points = n => n < 1e6 ? String(n) : `${(n / 1e6).toFixed(n < 1e8 ? 2 : 0)}M`;
 
-    const breathPips = [...document.querySelectorAll('.breath-pip')];
+    const breathPips = [...document.querySelectorAll('.breath-pip:not(.jump)')];
+    const jumpPip = document.querySelector('.breath-pip.jump');
 
     function syncHud() {
       shownScore += (score - shownScore) * 0.22;
@@ -4019,7 +4595,7 @@
       writeText($('speed-val'), 'speed', Math.round(speedScale() * 100) + '%');
       writeText($('best-val'), 'best', points(highScore));
       writeClass($('combo-cell'), 'danger-glow', 'comboGlow', combo > 0);
-      const comboLeft = combo > 0 ? Math.max(0, 1 - (clock - lastEatAt) / COMBO_WINDOW) : 0;
+      const comboLeft = combo > 0 ? Math.max(0, 1 - (clock - lastEatAt) / comboWindow()) : 0;
       writeStyle($('combo-timer'), 'transform', 'comboTimer', `scaleX(${comboLeft.toFixed(2)})`);
 
       const gauge = feverActive ? Math.max(0, feverTimeLeft / FEVER_MS) : feverEnergy / 100;
@@ -4029,14 +4605,60 @@
         : feverEnergy > 0 ? `ENERGY: ${Math.round(feverEnergy)}%` : '⚡ HYPER-DRIVE IDLE ⚡');
 
       breathPips.forEach((pip, i) => {
-        const fill = i < breathCharges ? 1 : i === breathCharges ? breathProgress / BREATH_CORES : 0;
+        const fill = i < breathCharges ? 1 : i === breathCharges ? breathProgress / coresPerCharge() : 0;
         writeStyle(pip.firstElementChild, 'transform', `breath${i}`, `scaleX(${fill.toFixed(2)})`);
         writeClass(pip, 'full', `breathFull${i}`, fill === 1);
       });
 
+      const ready = airTiles > 0 || landing ? 0 : Math.min(1, 1 - (jumpReadyAt - clock) / JUMP_COOLDOWN_MS);
+      writeStyle(jumpPip.firstElementChild, 'transform', 'jump', `scaleX(${ready.toFixed(2)})`);
+      writeClass(jumpPip, 'full', 'jumpFull', ready === 1);
+
       writeClass($('boss-bar'), 'show', 'bossBar', !!boss && !gameOver);
       if (boss) writeStyle($('boss-fill'), 'transform', 'bossHp', `scaleX(${Math.max(0, boss.hp / boss.maxHp).toFixed(3)})`);
-      writeText($('sector-tag'), 'sector', `SECTOR ${sector + 1} // ${SECTORS[sector % SECTORS.length].name}`);
+      writeText($('sector-tag'), 'sector', `SECTOR ${sector + 1} // ${SECTORS[sector % SECTORS.length].name}`
+        + (mutations.size ? ` // ${[...mutations].map(id => MUTATIONS[id].icon).join(' ')}` : ''));
+    }
+
+    /* --- Camera ----------------------------------------------------------------- */
+    // DIVE looks down the table, CHASE rides low behind the head, FLAT is the plain
+    // top-down view. None of them ever turn the board, so up is always up.
+    const CAMERAS = {
+      dive: { name: 'DIVE', pitch: 0.36, zoom: 0.93, follow: 0 },
+      chase: { name: 'CHASE', pitch: 0.82, zoom: 1.7, follow: 1 },
+      flat: { name: 'FLAT', pitch: 0, zoom: 1, follow: 0 }
+    };
+    const MENU_CAMERA = { pitch: 0.2, zoom: 0.97, follow: 0 };
+    const CAMERA_ORDER = Object.keys(CAMERAS);
+    let cameraMode = CAMERAS[storageGet('hyper_snake_camera')] ? storageGet('hyper_snake_camera') : 'dive';
+    // Where the camera sits before shake and spikes, eased towards the mode.
+    const boom3d = { pitch: 0.36, zoom: 0.93, focusX: VIEW / 2, focusY: VIEW / 2, roll: 0, yaw: 0 };
+
+    function cycleCamera() {
+      cameraMode = CAMERA_ORDER[(CAMERA_ORDER.indexOf(cameraMode) + 1) % CAMERA_ORDER.length];
+      storageSet('hyper_snake_camera', cameraMode);
+      scream(lowGraphics ? 'CAMERAS NEED ULTRA' : `🎥 ${CAMERAS[cameraMode].name} CAM 🎥`, C.cyan);
+    }
+
+    // Launch: start a run high and far out, and fall into it.
+    function swoop() {
+      Object.assign(boom3d, { pitch: 1.12, zoom: 0.4, roll: 0.5 });
+    }
+
+    // Boss kill: throw the camera round the board and let it settle.
+    function orbit() {
+      Object.assign(boom3d, { pitch: 0.75, zoom: 1.2, roll: Math.random() < 0.5 ? -0.55 : 0.55 });
+    }
+
+    function updateCamera(ease) {
+      const menu = currentMenu();
+      const mode = menu ? MENU_CAMERA : CAMERAS[cameraMode];
+      const idle = menu === 'title' && !calm;
+      boom3d.pitch = ease(boom3d.pitch, mode.pitch + (idle ? 0.16 + Math.sin(fxTime * 0.5) * 0.1 : 0), 0.06);
+      boom3d.zoom = ease(boom3d.zoom, mode.zoom, 0.06);
+      boom3d.roll = ease(boom3d.roll, idle ? Math.sin(fxTime * 0.37) * 0.07 : 0, 0.05);
+      boom3d.focusX = ease(boom3d.focusX, mode.follow ? headX : VIEW / 2, 0.11);
+      boom3d.focusY = ease(boom3d.focusY, mode.follow ? headY - 40 : VIEW / 2, 0.11);
     }
 
     // World speed. Snaps down hard and eases back up.
@@ -4119,6 +4741,11 @@
       cam.flash *= realFalloff(0.82);
       if (cam.flash < 0.005) cam.flash = 0;
       cam.warp *= realFalloff(0.965);
+      cam.shatter *= realFalloff(gameOver ? 0.978 : 0.95);
+      if (cam.shatter < 0.01) cam.shatter = 0;
+      updateCamera(ease);
+      updateSpectrum(realStep);
+      leviPhase += (0.0042 + mood.boss * 0.007 + mood.fever * 0.004) * step;
 
       const len = Math.hypot(
         faceX = ease(faceX, direction.x, 0.35),
@@ -4167,7 +4794,8 @@
       for (let i = 0; i < snake.length; i++) {
         if (Math.random() > chance) continue;
         spark(tileCentre(snake[i].x) + (Math.random() - 0.5) * GRID, tileCentre(snake[i].y) + (Math.random() - 0.5) * GRID,
-          (Math.random() - 0.5) * 2.4, (Math.random() - 0.5) * 2.4, 0.8, 0.03, 2 + Math.random() * 3, hue(rainbowHue + i * 14));
+          (Math.random() - 0.5) * 2.4, (Math.random() - 0.5) * 2.4, 0.8, 0.03, 2 + Math.random() * 3, hue(rainbowHue + i * 14),
+          12 + (snake[i].z || 0), Math.random() * 5);
       }
     }
 
@@ -4176,11 +4804,13 @@
     const GRAVITY_MAX_ACCEL = 7;
 
     function updateParticles(step, drag) {
-      const { x, y, vx, vy, life, decay } = parts;
+      const { x, y, z, vx, vy, vz, life, decay } = parts;
+      // Debris about to hit the lens is dropped rather than smeared over the screen.
+      const ceiling = PERSPECTIVE * 0.62 / lens.zoom;
       const pulls = Math.min(wells.length, MAX_WELLS);
       for (let i = parts.n - 1; i >= 0; i--) {
         life[i] -= decay[i] * step;
-        if (life[i] <= 0) {
+        if (life[i] <= 0 || z[i] > ceiling) {
           // Swap-remove. Order doesn't matter under additive blending, and walking
           // backwards means the one swapped in has already been stepped.
           const last = --parts.n;
@@ -4201,6 +4831,13 @@
         y[i] += vy[i] * step;
         vx[i] *= drag;
         vy[i] *= drag;
+        // Up, over, and bouncing off the board. Past the edge it falls forever.
+        z[i] += vz[i] * step;
+        vz[i] -= 0.42 * step;
+        if (z[i] < 0 && vz[i] < 0 && x[i] > 0 && x[i] < VIEW && y[i] > 0 && y[i] < VIEW) {
+          z[i] = 0;
+          vz[i] *= -0.45;
+        }
       }
     }
 
@@ -4227,11 +4864,16 @@
         // that reads as violent at default size is a twitch at fullscreen.
         const amp = calm ? 0 : cam.shake * 1.5 * view.scale;
         const kick = calm ? 0 : view.scale;
-        const x = (Math.random() - 0.5) * amp + cam.kickX * kick;
-        const y = (Math.random() - 0.5) * amp + cam.kickY * kick;
-        renderGpu(x, y);
-        writeStyle(rig, 'transform', 'rig', `translate(${x.toFixed(2)}px, ${y.toFixed(2)}px) perspective(${PERSPECTIVE}px) `
-          + `rotateX(${cam.tiltX.toFixed(4)}rad) rotateY(${cam.tiltY.toFixed(4)}rad) rotate(${cam.rot.toFixed(4)}rad) scale(${cam.zoom.toFixed(4)})`);
+        lens.x = (Math.random() - 0.5) * amp + cam.kickX * kick;
+        lens.y = (Math.random() - 0.5) * amp + cam.kickY * kick;
+        lens.pitch = boom3d.pitch + cam.tiltX;
+        lens.yaw = cam.tiltY;
+        lens.rot = cam.rot + boom3d.roll;
+        lens.zoom = cam.zoom * boom3d.zoom;
+        lens.focusX = boom3d.focusX;
+        lens.focusY = boom3d.focusY;
+        renderGpu();
+        writeStyle(rig, 'transform', 'rig', lensTransform(lens));
       }
       drawOverlay();
     }
@@ -4351,6 +4993,7 @@
       initAudio();
 
       if (key === 'm') return toggleMute();
+      if (key === 'c') return cycleCamera();
       if (key === 'p' || key === 'escape') return setPaused(!paused);
 
       const confirm = key === ' ' || key === 'enter';
@@ -4371,6 +5014,7 @@
         if (confirm) return;
       }
       if (key === ' ') fireBreath();
+      else if (key === 'e' || key === 'j') jump();
       else if (KEY_DIRS[key]) queueTurn(KEY_DIRS[key]);
     }
 
@@ -4396,7 +5040,7 @@
       if (key === 'f') {
         e.preventDefault();
         if (!e.repeat) toggleFullscreen();
-      } else if (KEY_DIRS[key] || [' ', 'enter', 'p', 'escape', 'm'].includes(key)) {
+      } else if (KEY_DIRS[key] || [' ', 'enter', 'p', 'escape', 'm', 'c', 'e', 'j'].includes(key)) {
         e.preventDefault();
         // Held keys shouldn't empty the breath or flicker the pause menu.
         if (!e.repeat) handleAction(e.key);
@@ -4433,13 +5077,13 @@
     }
 
     const STICK_DEADZONE = 0.35;
-    const PAD = { A: 0, X: 2, RB: 5, RT: 7, START: 9 };
+    const PAD = { A: 0, B: 1, X: 2, Y: 3, LB: 4, RB: 5, LT: 6, RT: 7, START: 9 };
     const PAD_DIRS = [[12, 'ArrowUp'], [13, 'ArrowDown'], [14, 'ArrowLeft'], [15, 'ArrowRight']];
     let prevPadButtons = [];
     let prevStick = { x: 0, y: 0 };
 
     // Standard mapping: d-pad or left stick steers, A / X / RB / RT breathes fire
-    // and confirms menus, Start pauses.
+    // and confirms menus, B / LB / LT jumps, Y changes camera, Start pauses.
     function pollGamepads() {
       if (!navigator.getGamepads) return;
       let pad = null;
@@ -4474,6 +5118,8 @@
 
       if (edge(PAD.START)) handleAction(isRunning() || paused ? 'p' : 'Enter');
       else if ([PAD.A, PAD.X, PAD.RB, PAD.RT].some(edge)) handleAction(' ');
+      if ([PAD.B, PAD.LB, PAD.LT].some(edge)) handleAction('e');
+      if (edge(PAD.Y)) handleAction('c');
       turns.forEach(handleAction);
 
       prevPadButtons = pad.buttons.map((_, i) => down(i));
