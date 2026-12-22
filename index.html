@@ -455,9 +455,10 @@
     }
 
     /* Giant Voice/Announcer Overdrive Banner */
+    /* Up in the top of the board: the middle is where the game is. */
     #screamer-text {
       position: absolute;
-      top: 50%;
+      top: 17%;
       left: 50%;
       transform: translate(-50%, -50%) scale(0) rotate(-15deg);
       font-family: 'Black Ops One', cursive;
@@ -480,8 +481,8 @@
        negative and flip the text upside down. */
     #screamer-text.screamer-active {
       transition: transform 0.15s cubic-bezier(0.175, 0.885, 0.32, 1.6), opacity 0.1s ease;
-      transform: translate(-50%, -50%) scale(1.2) rotate(3deg);
-      opacity: 0.92;
+      transform: translate(-50%, -50%) scale(0.9) rotate(2deg);
+      opacity: 0.8;
     }
 
     /* Achievement pop-up, bottom right so it stays off the HUD */
@@ -1166,6 +1167,15 @@
         tone('square', 880, 330, t, 0.14, 0.12, sfxBus, 2400);
         tone('square', 990, 370, t + 0.16, 0.18, 0.12, sfxBus, 2400);
       },
+      portal(t) {
+        tone('sine', 300, 1300, t, 0.2, 0.22);
+        tone('sine', 1300, 420, t + 0.1, 0.28, 0.18);
+      },
+      rival(t) { tone('sawtooth', 150, 420, t, 0.3, 0.2, sfxBus, 700, 2600, 7); },
+      rewind(t) {
+        for (let i = 0; i < 12; i++) tone('square', 1500 - i * 95, 400 + i * 80, t + i * 0.1, 0.09, 0.09, sfxBus, 3000);
+        noise(t, 1.25, 0.25, 'bandpass', 5000, 500, sfxBus, 3);
+      },
       glass(t) {
         noise(t, 0.5, 0.5, 'highpass', 5000, 9000);
         for (let i = 0; i < 9; i++) {
@@ -1281,6 +1291,10 @@
       { id: 'demolition', icon: '🗿', title: 'DEMOLITION', desc: 'Topple 10 monoliths in one run' },
       { id: 'surfer', icon: '🏄', title: 'SURF THE LEVIATHAN', desc: 'Be in the air above it when it breaches' },
       { id: 'whale_watcher', icon: '🐋', title: 'WHALE WATCHER', desc: 'Survive 3 breaches in one run' },
+      { id: 'cut_off', icon: '🚧', title: 'CUT OFF', desc: 'Box in a rival snake until it dies' },
+      { id: 'apex_predator', icon: '🦅', title: 'APEX PREDATOR', desc: 'Eliminate 5 rival snakes in one run' },
+      { id: 'portals', icon: '🌀', title: 'THINKING WITH HOLES', desc: 'Go through 5 portals in one run' },
+      { id: 'dejavu', icon: '⏪', title: 'DEJA VU', desc: 'Take a death back' },
       { id: 'omniscient', icon: '🏆', title: 'SINGULARITY COMPLETE', desc: 'Unlock every other trophy' }
     ];
 
@@ -1490,6 +1504,7 @@
       reactor:  { icon: '⚗️', name: 'BREATH REACTOR', what: 'a charge every 5 cores', color: C.yellow },
       boots:    { icon: '🦘', name: 'GRAVITY BOOTS', what: 'longer jump, bigger slam', color: C.teal },
       midas:    { icon: '💰', name: 'MIDAS FANGS', what: '+50% points', color: C.ember },
+      dejavu:   { icon: '⏪', name: 'DEJA VU', what: 'die, and time runs back', color: C.blue },
       cold:     { icon: '🧊', name: 'COLD BLOOD', what: 'streaks last longer', color: C.ice }
     };
     const POD_COUNT = 3;
@@ -1505,7 +1520,7 @@
     // Seekers: drones that home in on the head, one tile at a time, slower than the
     // snake. Touching one is fatal; one that reaches the body blows the tail off
     // from there back. Almost anything that explodes kills them.
-    const SEEKER_FIRST_MS = 14000;
+    const SEEKER_FIRST_MS = 20000;
     const SEEKER_MAX = 6;
     const SEEKER_POINTS = 25;
     const seekerLimit = () => Math.min(SEEKER_MAX, 1 + sector + Math.floor(clock / 45000));
@@ -1514,7 +1529,7 @@
 
     // Monoliths: pillars that come up through the board and stay. Fatal on the
     // ground, clear in the air. Heavy ordnance and Fever knock them down.
-    const MONOLITH_FIRST_MS = 24000;
+    const MONOLITH_FIRST_MS = 28000;
     const MONOLITH_EVERY_MS = 14000;
     const MONOLITH_MAX = 16;
     const MONOLITH_WARN_MS = 1600;
@@ -1530,6 +1545,28 @@
     const BREACH_MS = 2100;
     const BREACH_RADIUS = 42;
     const SURF_POINTS = 500;
+
+    // Rivals: other snakes. They want the same cores, die on the same things, and
+    // burst into cores when they do.
+    const RIVAL_NAMES = ['VIPER', 'KRAIT', 'MAMBA', 'COBRA', 'TAIPAN', 'ADDER', 'ASP', 'BOOMSLANG'];
+    const RIVAL_COLORS = [C.lime, C.orange, C.magenta, C.cyan, C.yellow, C.blue];
+    const RIVAL_FIRST_MS = 28000;
+    const RIVAL_EVERY_MS = 13000;
+    const RIVAL_LENGTH = 5;
+    const RIVAL_LENGTH_MAX = 16;
+    const RIVAL_POINTS = 150;
+    const rivalLimit = () => Math.min(3, 1 + Math.floor((sector + 1) / 2));
+    const rivalInterval = () => Math.max(88, tickInterval() * 1.3);
+
+    // Portals come in pairs. In one, out of the other, still heading the same way.
+    const PORTAL_FIRST_MS = 9000;
+    const PORTAL_EVERY_MS = 20000;
+    const PORTAL_TTL_MS = 13000;
+
+    // One entry per tick: enough to run time backwards, or to replay a death.
+    const HISTORY_MAX = 80;
+    const REWIND_TICKS = 34;
+    const REWIND_MS = 1300;        // real time it takes to play them back
 
     // Bosses
     const FIRST_BOSS_AT = 18;       // cores eaten
@@ -1600,6 +1637,16 @@
     // { row, lane, way, at, swept, surfed }: `at` is when it surfaces.
     let breach = null;
     let nextBreachAt = 0;
+    let rivals = [];     // { name, color, body, dir, ghost, acc, still, grow }
+    let nextRivalAt = 0;
+    let portals = null;  // { a, b, born }
+    let nextPortalAt = 0;
+    let past = [];       // snapshots, oldest first
+    let rewind = null;   // { from, left } while time is running backwards
+    let dejavuSpent = false;
+    // Set while the scene is being drawn from a snapshot: { t, lag }.
+    let replay = null;
+    let replayAt = 0;
     let magnetAt = 0, stormAt = 0;
     let sector = 0;
 
@@ -1639,7 +1686,7 @@
     function newRun() {
       return {
         cores: 0, nukes: 0, blackholes: 0, lasers: 0, fevers: 0, warps: 0, feverMs: 0,
-        bosses: 0, dodges: 0, mutations: 0, seekers: 0, monoliths: 0, breaches: 0, chronos: 0, hydraEats: 0, maxCombo: 0, maxChain: 0, maxLength: START_LENGTH,
+        bosses: 0, dodges: 0, mutations: 0, seekers: 0, monoliths: 0, breaches: 0, rivals: 0, portals: 0, chronos: 0, hydraEats: 0, maxCombo: 0, maxChain: 0, maxLength: START_LENGTH,
         eaten: new Set(), corners: new Set(), straight: 0, killer: ''
       };
     }
@@ -1769,7 +1816,7 @@
 
     function burst(x, y, count, colors, speed = 1) {
       if (lowGraphics) return;
-      ink(x, y, 0, 0, 14 + Math.min(46, count * 0.12), colors[0], Math.min(0.8, count / 200), Math.min(1.7, count / 110) * speed);
+      ink(x, y, 0, 0, 14 + Math.min(46, count * 0.12), colors[0], Math.min(0.35, count / 420), Math.min(1.7, count / 110) * speed);
       for (let i = 0; i < count; i++) {
         const ang = Math.random() * Math.PI * 2;
         // Squared, so most debris hangs around the blast and a few shards fly.
@@ -1815,7 +1862,7 @@
     // and then clamped, or one earned against an edge would run off it.
     const FLOAT_TEXT_MARGIN = 8;
     const FLOAT_TEXT_POP = 1.25;    // how oversized a label is born
-    const MAX_FLOATING_TEXTS = 14;
+    const MAX_FLOATING_TEXTS = 7;
     const floatFont = size => `900 ${size}px 'Black Ops One', sans-serif`;
 
     // Labels are rasterised once, at the size they're born, and blitted from then
@@ -1845,7 +1892,7 @@
 
     function floatText(text, x, y, c, scale = 1.2) {
       const maxWidth = (VIEW - FLOAT_TEXT_MARGIN * 2) / FLOAT_TEXT_POP;
-      let size = Math.round(24 * scale);
+      let size = Math.round(15 * scale);
       ctx.font = floatFont(size);
       let width = ctx.measureText(text).width;
       if (width > maxWidth) {
@@ -1931,6 +1978,13 @@
       dodgeReadyAt = 0;
       breach = null;
       nextBreachAt = BREACH_FIRST_MS;
+      rivals = [];
+      nextRivalAt = RIVAL_FIRST_MS;
+      portals = null;
+      nextPortalAt = PORTAL_FIRST_MS;
+      past = [];
+      rewind = null;
+      dejavuSpent = false;
       magnetAt = stormAt = 0;
       airTiles = 0;
       landing = false;
@@ -1994,6 +2048,8 @@
       pods.forEach(mark);
       seekers.forEach(mark);
       monoliths.forEach(mark);
+      rivals.forEach(r => r.body.forEach(mark));
+      if (portals) [portals.a, portals.b].forEach(mark);
     }
 
     // A uniformly random free cell, or null on a full board.
@@ -2055,15 +2111,19 @@
     // same tick, and food never spawns on the snake, so growing can't hit it.
     function crashReason(dir) {
       if (feverActive) return null;
-      const x = snake[0].x + dir.x;
-      const y = snake[0].y + dir.y;
+      let x = snake[0].x + dir.x;
+      let y = snake[0].y + dir.y;
       if (!onBoard(x, y)) return 'WALL IMPACT FATALITY';
       const flying = airTiles > 0;
+      const exit = !flying && portalExit({ x, y });
+      if (exit) ({ x, y } = exit);
       for (let i = 0; i < snake.length - 1; i++) {
         if (snake[i].x === x && snake[i].y === y && airborne(snake[i]) === flying) return 'OUROBOROS SELF DESTRUCTION';
       }
       if (!flying && underLeviathan({ x, y })) return 'SWALLOWED BY THE LEVIATHAN';
       if (!flying && monoliths.some(m => m.up && m.x === x && m.y === y)) return 'IMPALED ON A MONOLITH';
+      const rival = !flying && rivals.find(r => r.body.some(c => c.x === x && c.y === y));
+      if (rival) return `CUT OFF BY ${rival.name}`;
       if (!flying && seekers.some(k => k.x === x && k.y === y)) return 'HUNTED DOWN';
       if (boss && !flying && boss.body.some(c => c.x === x && c.y === y)) return `DEVOURED BY ${boss.name}`;
       return null;
@@ -2093,6 +2153,7 @@
         return;
       }
       advanceSnake();
+      if (!gameOver && !rewind) remember();
     }
 
     function updateHold(real) {
@@ -2127,7 +2188,7 @@
 
     function advanceSnake() {
       const old = snake[0];
-      const head = { x: old.x + direction.x, y: old.y + direction.y };
+      let head = { x: old.x + direction.x, y: old.y + direction.y };
 
       // Only reachable during Fever: otherwise crashReason stops the tick first.
       if (!onBoard(head.x, head.y)) {
@@ -2151,6 +2212,8 @@
         if (snake.some(c => sameCell(c, head) && !airborne(c))) unlockAchievement('leap');
         if (boss && boss.body.some(c => sameCell(c, head))) unlockAchievement('matador');
         landing = --airTiles === 0;
+      } else if (portalExit(head)) {
+        head = goThrough(head);
       } else if (snake.some(c => sameCell(c, head) && airborne(c))) {
         unlockAchievement('troll_bridge');
       }
@@ -2187,6 +2250,103 @@
       }
       run.maxLength = Math.max(run.maxLength, snake.length);
       unlockReached(LENGTH_TROPHIES, snake.length);
+    }
+
+    /* --- Portals ---------------------------------------------------------------- */
+    function portalExit(c) {
+      if (!portals) return null;
+      return sameCell(c, portals.a) ? portals.b : sameCell(c, portals.b) ? portals.a : null;
+    }
+
+    // The cell on the far side remembers the way in, so the body can be drawn going
+    // down one hole and coming up the other.
+    function goThrough(c) {
+      const exit = portalExit(c);
+      if (++run.portals >= 5) unlockAchievement('portals');
+      sfx('portal');
+      punch({ aberration: 8, zoom: 1.08 });
+      [[c, C.blue], [exit, C.orange]].forEach(([p, color]) => {
+        burst(tileCentre(p.x), tileCentre(p.y), 50, [color, C.white], 0.8);
+        wave(tileCentre(p.x), tileCentre(p.y), color, 170);
+      });
+      return { x: exit.x, y: exit.y, via: { x: c.x, y: c.y } };
+    }
+
+    function updatePortals() {
+      if (portals && clock - portals.born >= PORTAL_TTL_MS) portals = null;
+      if (clock < nextPortalAt) return;
+      nextPortalAt = clock + PORTAL_EVERY_MS;
+      const roomy = c => c && c.x >= 3 && c.y >= 3 && c.x <= TILES - 4 && c.y <= TILES - 4;
+      let a = null, b = null;
+      for (let i = 0; i < 60 && !b; i++) {
+        const c = freeCell();
+        if (!roomy(c)) continue;
+        if (!a) a = c;
+        else if (Math.abs(a.x - c.x) + Math.abs(a.y - c.y) >= 9) b = c;
+      }
+      if (!b) return;
+      portals = { a, b, born: clock };
+      sfx('portal');
+      [[a, C.blue], [b, C.orange]].forEach(([p, color]) => wave(tileCentre(p.x), tileCentre(p.y), color, 200));
+    }
+
+    /* --- The past ------------------------------------------------------------- */
+    // Everything the renderer needs to draw a tick again, and everything the rules
+    // need to carry on from it.
+    function remember() {
+      const copy = list => list.map(c => ({ ...c }));
+      past.push({
+        snake: copy(snake), tailGhost, direction, foods: copy(foods), seekers: copy(seekers), monoliths: copy(monoliths),
+        boss: boss && { ...boss, body: copy(boss.body) }, rivals: rivals.map(r => ({ ...r, body: copy(r.body) })),
+        portals, airTiles, landing, interval: tickInterval(), slain: run.bosses
+      });
+      if (past.length > HISTORY_MAX) past.shift();
+    }
+
+    function recall(p) {
+      ({ snake, tailGhost, direction, foods, seekers, monoliths, boss, rivals, portals, airTiles, landing } = p);
+    }
+
+    // Deja vu: the crash plays backwards, and you get it again from a few seconds
+    // earlier. Score and streak stay; anything already in the air doesn't.
+    function startRewind() {
+      mutations.delete('dejavu');
+      dejavuSpent = true;
+      unlockAchievement('dejavu');
+      hold = null;
+      hazards = [];
+      bolts = [];
+      meteors = [];
+      if (breach) {
+        breach = null;
+        nextBreachAt = clock + 8000;
+      }
+      turnQueue.length = 0;
+      rewind = { from: past.length - 1, left: REWIND_MS };
+      sfx('rewind');
+      scream('⏪ DEJA VU ⏪', C.blue, 1300);
+      announce('Again');
+      punch({ aberration: 14, glitch: 1 });
+      rumble(1100, 0.8, 0.3);
+    }
+
+    function updateRewind(real) {
+      rewind.left -= real;
+      cam.glitch = Math.max(cam.glitch, 0.35);
+      const back = Math.round((1 - Math.max(0, rewind.left) / REWIND_MS) * REWIND_TICKS);
+      const at = Math.max(0, rewind.from - back);
+      recall(past[at]);
+      // The dead stay dead: a bounty already paid doesn't get to come back.
+      if (past[at].slain !== run.bosses) boss = null;
+      if (rewind.left > 0) return;
+      // The snapshot gets played from now on, so history needs its own copy.
+      past.length = at;
+      remember();
+      rewind = null;
+      tickAcc = 0;
+      lastEatAt = clock;
+      dodgeReadyAt = clock;
+      slowMo = 700;
     }
 
     /* --- Hyperjump ----------------------------------------------------------- */
@@ -2254,6 +2414,10 @@
     }
 
     function die(why) {
+      if (mutations.has('dejavu') && past.length > 6) {
+        startRewind();
+        return;
+      }
       if (mutations.has('phoenix')) {
         rise();
         return;
@@ -2638,6 +2802,8 @@
     /* --- Seekers and monoliths ------------------------------------------------- */
     // Destroys every seeker in range, and the monoliths too if `heavy`.
     function breakThreats(inRange, heavy = true) {
+      // Heavy ordnance kills a rival wherever it hits, the rest has to get the head.
+      rivals.filter(r => heavy ? r.body.some(inRange) : inRange(r.body[0])).forEach(r => killRival(r, 'ELIMINATED'));
       const dead = seekers.filter(inRange);
       const rubble = heavy ? monoliths.filter(m => m.up && inRange(m)) : [];
       if (!dead.length && !rubble.length) return;
@@ -2669,7 +2835,7 @@
         if (k.acc < every) continue;
         k.acc = Math.min(k.acc - every, every * 0.99);
         stepSeeker(k);
-        if (gameOver) return;
+        if (gameOver || rewind) return;
       }
     }
 
@@ -2703,6 +2869,7 @@
       const ways = (Math.abs(dx) >= Math.abs(dy) ? [alongX, alongY] : [alongY, alongX]).filter(d => d.x || d.y);
       const solid = (x, y) => monoliths.some(m => m.up && m.x === x && m.y === y)
         || seekers.some(o => o !== k && o.x === x && o.y === y)
+        || rivals.some(r => r.body.some(c => c.x === x && c.y === y))
         || (boss && boss.body.some(c => c.x === x && c.y === y));
       const way = ways.find(d => !solid(k.x + d.x, k.y + d.y));
       k.fromX = k.x;
@@ -2762,6 +2929,7 @@
         // Something's on the spot, or about to be: hold until it's gone.
         const h = snake[0];
         if (snake.some(c => sameCell(c, m)) || (boss && boss.body.some(c => sameCell(c, m)))
+          || rivals.some(r => r.body.some(c => sameCell(c, m)))
           || Math.abs(h.x - m.x) + Math.abs(h.y - m.y) < 3) continue;
         m.up = true;
         foods = foods.filter(f => !sameCell(f, m));
@@ -2771,6 +2939,106 @@
         wave(x, y, C.ice, 130);
         punch({ shake: 12 });
       }
+    }
+
+    /* --- Rivals ----------------------------------------------------------------- */
+    function spawnRival() {
+      const h = snake[0];
+      const taken = rivals.map(r => r.name);
+      const names = RIVAL_NAMES.filter(n => !taken.includes(n));
+      markOccupied();
+      for (let tries = 0; tries < 20; tries++) {
+        const dir = DIRS[Math.floor(Math.random() * 4)], lane = 2 + Math.floor(Math.random() * (TILES - 4));
+        const edge = v => v > 0 ? 0 : TILES - 1;
+        const entry = dir.x ? { x: edge(dir.x), y: lane } : { x: lane, y: edge(dir.y) };
+        if (occupied[entry.y * TILES + entry.x] || Math.abs(entry.x - h.x) + Math.abs(entry.y - h.y) < 9) continue;
+        const r = {
+          name: names[Math.floor(Math.random() * names.length)],
+          color: RIVAL_COLORS[Math.floor(Math.random() * RIVAL_COLORS.length)],
+          body: Array.from({ length: RIVAL_LENGTH }, (_, i) => ({ x: entry.x - dir.x * (i + 1), y: entry.y - dir.y * (i + 1) })),
+          dir, ghost: null, acc: 0, still: true, grow: 0
+        };
+        rivals.push(r);
+        sfx('rival');
+        wave(tileCentre(entry.x), tileCentre(entry.y), r.color, 200);
+        floatText(`🐍 ${r.name}`, tileCentre(entry.x), tileCentre(entry.y), r.color, 1);
+        return;
+      }
+    }
+
+    function updateRivals(dt) {
+      if (clock >= nextRivalAt) {
+        nextRivalAt = clock + RIVAL_EVERY_MS;
+        if (!boss && !bossDueAt && rivals.length < rivalLimit()) spawnRival();
+      }
+      const every = rivalInterval();
+      for (const r of [...rivals]) {
+        r.acc += dt;
+        if (r.acc < every) continue;
+        r.acc = Math.min(r.acc - every, every * 0.99);
+        if (rivals.includes(r)) moveRival(r);
+      }
+    }
+
+    function moveRival(r) {
+      const head = r.body[0];
+      r.still = true;
+      const on = (x, y) => c => c.x === x && c.y === y;
+      const blocked = (x, y) => !onBoard(x, y)
+        || snake.some(c => !airborne(c) && c.x === x && c.y === y)
+        || monoliths.some(m => m.up && m.x === x && m.y === y)
+        || rivals.some(o => o.body.some((c, i) => i < o.body.length - 1 && c.x === x && c.y === y))
+        || (boss && boss.body.some(on(x, y)))
+        || (breach && inLane({ x, y }) && !inLane(head));
+      const entering = !onBoard(r.body[2].x, r.body[2].y);
+      if (entering) {
+        if (blocked(head.x + r.dir.x, head.y + r.dir.y)) return;
+      } else {
+        const reach = f => Math.abs(f.x - head.x) + Math.abs(f.y - head.y);
+        const target = foods.length ? foods.reduce((best, f) => reach(f) < reach(best) ? f : best) : { x: TILES / 2, y: TILES / 2 };
+        const way = bestStep(head, target, blocked);
+        if (!way) {
+          unlockAchievement('cut_off');
+          killRival(r, 'BOXED IN');
+          return;
+        }
+        r.dir = way;
+      }
+      r.still = false;
+      r.ghost = r.body[r.body.length - 1];
+      const next = { x: head.x + r.dir.x, y: head.y + r.dir.y };
+      r.body.unshift(next);
+      if (r.grow > 0) {
+        r.grow--;
+        r.ghost = null;
+      } else {
+        r.body.pop();
+      }
+      const eaten = foods.findIndex(f => sameCell(f, next));
+      if (eaten === -1) return;
+      const f = foods.splice(eaten, 1)[0];
+      if (r.body.length < RIVAL_LENGTH_MAX) r.grow++;
+      burst(tileCentre(f.x), tileCentre(f.y), 24, [r.color, foodColor(f.type)], 0.6);
+      topUpFoods();
+    }
+
+    // Bursts into cores, one for every other segment.
+    function killRival(r, how) {
+      rivals = rivals.filter(o => o !== r);
+      nextRivalAt = Math.max(nextRivalAt, clock + 5000);
+      if (++run.rivals >= 5) unlockAchievement('apex_predator');
+      const pts = Math.round(RIVAL_POINTS * multiplier());
+      addScore(pts);
+      const cells = r.body.filter(c => onBoard(c.x, c.y));
+      const at = cells[0] || { x: TILES / 2, y: TILES / 2 };
+      floatText(`☠️ ${r.name} ${how} +${pts}`, tileCentre(at.x), tileCentre(at.y) - 16, r.color, 1.3);
+      sfx('slam');
+      punch({ shake: 30, aberration: 6 });
+      cells.forEach((c, i) => {
+        later(i * 28, () => burst(tileCentre(c.x), tileCentre(c.y), 45, [r.color, C.white]));
+        if (i % 2 === 0) spawnFood('normal', c, STORM_FOOD_CAP);
+      });
+      wave(tileCentre(at.x), tileCentre(at.y), r.color, 300);
     }
 
     /* --- The breach ------------------------------------------------------------- */
@@ -2965,7 +3233,8 @@
     /* --- Mutations ------------------------------------------------------------ */
     function dropPods() {
       podsDueAt = 0;
-      const wanted = Object.keys(MUTATIONS).filter(id => !mutations.has(id) && !(id === 'phoenix' && phoenixSpent));
+      const wanted = Object.keys(MUTATIONS).filter(id => !mutations.has(id) 
+        && !(id === 'phoenix' && phoenixSpent) && !(id === 'dejavu' && dejavuSpent));
       for (let i = 0; i < POD_COUNT && wanted.length; i++) {
         const id = wanted.splice(Math.floor(Math.random() * wanted.length), 1)[0];
         // Spread them out, so taking one is a decision and not an accident.
@@ -3089,6 +3358,27 @@
       updateBolts(dt / FRAME_MS);
     }
 
+    // The way towards `target` that's least likely to be a dead end, or null if
+    // there's nowhere to go. Stepping right in front of the player's face is a last
+    // resort for anything that steers with this.
+    function bestStep(from, target, blocked) {
+      const inFront = { x: snake[0].x + direction.x, y: snake[0].y + direction.y };
+      let best = null, bestCost = Infinity;
+      DIRS.forEach(d => {
+        const x = from.x + d.x, y = from.y + d.y;
+        if (blocked(x, y)) return;
+        const exits = DIRS.filter(e => !blocked(x + e.x, y + e.y)).length;
+        const cost = Math.abs(x - target.x) + Math.abs(y - target.y) + Math.random() * 0.5
+          + (exits === 0 ? 40 : exits === 1 ? 3 : 0)
+          + (x === inFront.x && y === inFront.y ? 12 : 0);
+        if (cost < bestCost) {
+          best = d;
+          bestCost = cost;
+        }
+      });
+      return best;
+    }
+
     // The boss treats your body as a wall and will steal any core it reaches. It
     // never steps right in front of your face if it has another option, but it can
     // be walled in, and that hurts it.
@@ -3099,6 +3389,7 @@
       const blocked = (x, y) => !onBoard(x, y)
         || snake.some(c => !airborne(c) && c.x === x && c.y === y)
         || monoliths.some(m => m.x === x && m.y === y)
+        || rivals.some(r => r.body.some(c => c.x === x && c.y === y))
         || b.body.some((c, i) => i < b.body.length - 1 && c.x === x && c.y === y);
 
       const entering = !onBoard(b.body[2].x, b.body[2].y);
@@ -3106,7 +3397,6 @@
         if (blocked(head.x + b.dir.x, head.y + b.dir.y)) return;   // wait for the doorway to clear
       } else {
         const me = snake[0];
-        const inFront = { x: me.x + direction.x, y: me.y + direction.y };
         // From level 2 it spends half its time cutting you off instead of feeding.
         const hunting = b.level >= 2 && Math.floor(clock / 4000) % 2 === 1;
         let target = { x: me.x + direction.x * 4, y: me.y + direction.y * 4 };
@@ -3114,19 +3404,7 @@
           const reach = f => Math.abs(f.x - head.x) + Math.abs(f.y - head.y);
           target = foods.reduce((best, f) => reach(f) < reach(best) ? f : best);
         }
-        let best = null, bestCost = Infinity;
-        DIRS.forEach(d => {
-          const x = head.x + d.x, y = head.y + d.y;
-          if (blocked(x, y)) return;
-          const exits = DIRS.filter(e => !blocked(x + e.x, y + e.y)).length;
-          const cost = Math.abs(x - target.x) + Math.abs(y - target.y) + Math.random() * 0.5
-            + (exits === 0 ? 40 : exits === 1 ? 3 : 0)
-            + (x === inFront.x && y === inFront.y ? 12 : 0);
-          if (cost < bestCost) {
-            best = d;
-            bestCost = cost;
-          }
-        });
+        const best = bestStep(head, target, blocked);
         if (!best) {
           trapBoss();
           return;
@@ -3304,11 +3582,16 @@
     /* --- One frame of game time ------------------------------------------------ */
     // `dt` has already been through the time scale; `real` hasn't.
     function updateGame(dt, real) {
+      if (rewind) {
+        updateRewind(real);
+        return;
+      }
       clock += dt;
       chronoLeft = Math.max(0, chronoLeft - real);
       hydraLeft = Math.max(0, hydraLeft - dt);
 
       if (hold) updateHold(real);
+      if (rewind) return;
       if (!hold && !gameOver) {
         tickAcc += dt;
         const interval = tickInterval();
@@ -3320,15 +3603,17 @@
           tick();
         }
       }
-      if (gameOver) return;
+      if (gameOver || rewind) return;
 
       expireFoods();
       updateMeteors();
       updateMutations();
       updateMonoliths();
+      updatePortals();
       updateSeekers(dt);
-      if (!gameOver) updateBreach();
-      if (gameOver) return;
+      if (!gameOver && !rewind) updateRivals(dt);
+      if (!gameOver && !rewind) updateBreach();
+      if (gameOver || rewind) return;
       updateBoss(dt);
 
       if (combo > 0 && clock - lastEatAt > comboWindow()) combo = 0;
@@ -3473,7 +3758,9 @@
       void main() {
         vec2 g = vP, pool = vP / 540.;
         vec2 flow = texture(uFlow, pool).xy;
-        g -= flow * 5.;
+        // Nothing decorative is allowed near the head: that's where you're looking.
+        float clearing = 1. - .92 * exp(-dot(vP - uHead, vP - uHead) / 14000.);
+        g -= flow * 2.6 * clearing;
         for (int i = 0; i < uWaves; i++) {
           vec2 v = vP - uWave[i].xy; float l = length(v) + .01, x = (l - uWave[i].z) / 30.;
           g -= v / l * exp(-x * x) * uWave[i].w * 16.;
@@ -3487,10 +3774,10 @@
         vec2 e = abs(fract(cell - .5) - .5);
         vec2 line = 1. - smoothstep(vec2(0.), w * 1.4, e);
         vec2 soft = exp(-e * 13.);
-        float lit = .16 + .1 * uBeat + .1 * uHeat + min(bend * .07, 1.1);
+        float lit = .15 + .07 * uBeat + .06 * uHeat + min(bend * .03, .3);
         float near = exp(-length(vP - uHead) / 85.);
         vec3 c = uC * (line.x * lit + soft.x * lit * .12) + uB * (line.y * lit + soft.y * lit * .12);
-        c = mix(c, rainbow((vP.x + vP.y) * .0016 - uTime * .5) * (line.x + line.y) * (lit * 1.3), uFever);
+        c = mix(c, rainbow((vP.x + vP.y) * .0016 - uTime * .5) * (line.x + line.y) * lit, uFever);
         c += (uC * .5 + .2) * near * (.045 + .2 * max(line.x, line.y));
         float tw = h21(floor(cell) + floor(uTime * 2.5));
         c += mix(uB, uC, tw) * step(.988, tw) * .1;
@@ -3506,10 +3793,10 @@
         float thick = dot(ink, w3);
         float ridge = clamp((ex * .6 + ey * .8) * 7. / (.12 + thick), -1., 1.4);
         ink /= 1. + thick * 2.4;
-        c += ink * (.78 + .66 * ridge) + (ink * .5 + .5) * pow(max(0., ridge - .6), 2.) * thick / (.3 + thick) * .4;
+        c += ink * (.3 + .3 * ridge) * clearing;
         // The lie of the land.
         float slope = dot(normalize(vN), normalize(vec3(-.35, -.6, .72)));
-        c += (uC * .55 + uB * .35) * max(0., slope - .74) * 1.5;
+        c += (uC * .55 + uB * .35) * max(0., slope - .74) * .7;
         c *= .72 + .28 * smoothstep(.2, .75, slope);
         vec3 col = c * inside;
         float edge = abs(box - 4.);
@@ -3519,7 +3806,7 @@
         // Fever opens the walls, so the frame breaks up into gates.
         float gate = mix(1., .35 + .65 * step(.5, fract(ang * 40. + uTime * 1.5)), uFever);
         col += rim * gate * (exp(-edge * edge * .32) * (.95 + .4 * uBeat) + exp(-edge * .12) * (.1 + .22 * uHeat + .45 * uHold));
-        o = vec4(col, inside * mix(.88, .74, uFever));
+        o = vec4(col, inside * mix(.94, .9, uFever));
       }`;
 
     // Everything else is an instance of one capsule-shaped quad: `seg` is its two
@@ -3726,10 +4013,27 @@
           texture(uTex, vUv + dy).x - texture(uTex, vUv - dy).x), 0., 1.);
       }`;
 
+    // Eyes adjust: when the board floods with light, everything is turned down
+    // together, so what's on it keeps its shape instead of burning out. One number
+    // for the whole screen, so it's worked out per vertex, not per pixel.
+    const FINAL_VS = `
+      out vec2 vUv; flat out float vExposure;
+      uniform sampler2D uGlare; uniform vec2 uBoard, uBoardSize;
+      void main() {
+        vUv = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2);
+        gl_Position = vec4(vUv * 2. - 1., 0., 1.);
+        float glare = 0.;
+        for (int i = 0; i < 25; i++) {
+          vec2 at = uBoard + (vec2(i % 5, i / 5) - 2.) * uBoardSize * .21;
+          glare += dot(textureLod(uGlare, at, 0.).rgb, vec3(.333));
+        }
+        vExposure = 1. / (1. + max(0., glare / 25. - .05) * 10.);
+      }`;
+
     const FINAL_FS = `
-      in vec2 vUv; out vec4 o;
+      in vec2 vUv; flat in float vExposure; out vec4 o;
       uniform sampler2D uScene, uBloom;
-      uniform vec2 uView;
+      uniform vec2 uView, uFocus; uniform float uFocusSize;
       uniform vec4 uWave[${MAX_WAVES}], uWell[${MAX_WELLS}];
       uniform int uWaves, uWells;
       uniform float uTime, uAberration, uGlitch, uChrono, uHold, uDead, uFlash, uBeat, uShatter;
@@ -3746,10 +4050,15 @@
           vec2 v = p - uWell[i].xy; float l = length(v) + .01, e = uWell[i].z;
           off -= v / l * min(e * e / l, l * 1.6) * exp(-l / (e * 7.)) * uWell[i].w;
         }
+        // A zone of clarity rides along with the head: no bending, no smearing, hardly
+        // any glow or flash gets in.
+        vec2 toHead = (p - uFocus) / uFocusSize;
+        float calmZone = exp(-dot(toHead, toHead));
+        off *= 1. - .9 * calmZone;
         if (uGlitch > .01) {
           float row = floor(p.y / (6. + 30. * h21(vec2(floor(uTime * 9.), 3.))));
           float g = h21(vec2(row, floor(uTime * 22.)));
-          if (g > 1. - uGlitch * .45) off.x += (h21(vec2(row, 9.)) - .5) * 130. * uGlitch;
+          if (g > 1. - uGlitch * .45) off.x += (h21(vec2(row, 9.)) - .5) * 130. * uGlitch * (1. - calmZone);
         }
         // Reality as a pane of glass: voronoi shards, each showing its own slightly
         // wrong piece of the picture, finer and wilder towards the impact.
@@ -3770,12 +4079,14 @@
           crack = smoothstep(.055, 0., d2 - d1) * force;
         }
         vec2 uv = vUv + vec2(off.x, -off.y) / uView;
-        vec2 ca = (vUv - .5) * uAberration + vec2(uGlitch * .006, 0.);
+        vec2 ca = ((vUv - .5) * uAberration + vec2(uGlitch * .006, 0.)) * (1. - calmZone);
         vec3 c = vec3(texture(uScene, uv + ca).r, texture(uScene, uv).g, texture(uScene, uv - ca).b);
-        c += vec3(texture(uBloom, uv + ca).r, texture(uBloom, uv).g, texture(uBloom, uv - ca).b) * (.62 + .12 * uBeat);
+        c += vec3(texture(uBloom, uv + ca).r, texture(uBloom, uv).g, texture(uBloom, uv - ca).b) * (.44 + .06 * uBeat) * (1. - .8 * calmZone);
+
+        c *= vExposure;
 
         float l = dot(c, vec3(.3, .55, .15));
-        c = mix(c, l * vec3(.5, .95, 1.5) + c * .15, uChrono * .75);
+        c = mix(c, l * vec3(.4, .75, 1.15) + c * .3, uChrono * .6);
         c = mix(c, vec3(l) * vec3(1.15, .75, .8), uHold * .7);
         c = mix(c, l * vec3(1.5, .16, .2), uDead * .7);
 
@@ -3790,7 +4101,7 @@
         c = mix(aces(c), c / peak * aces(vec3(peak)).r, .7);
         c *= .93 + .07 * step(1., mod(gl_FragCoord.y, 3.));
         c += (h21(gl_FragCoord.xy + fract(uTime) * 91.) - .5) * .03;
-        o = vec4(mix(c, uFlashColor, uFlash), 1.);
+        o = vec4(mix(c, uFlashColor, uFlash * (1. - .85 * calmZone)), 1.);
       }`;
 
     const KIND = { glow: 0, solid: 1, ring: 2, plasma: 3, beam: 4, icon: 5, hole: 6, wedge: 7, shadow: 8 };
@@ -4100,7 +4411,7 @@
           prim: buildProgram(PRIM_VS, PRIM_FS),
           down: buildProgram(FULLSCREEN_VS, DOWN_FS),
           up: buildProgram(FULLSCREEN_VS, UP_FS),
-          final: buildProgram(FULLSCREEN_VS, FINAL_FS),
+          final: buildProgram(FINAL_VS, FINAL_FS),
           format: pickFormat()
         };
         gpu.pool = buildPool();
@@ -4357,7 +4668,8 @@
       loadGround(u);
       gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, (BOARD_CELLS + 1) * 2, BOARD_CELLS);
 
-      drawWorld(GPU_PEN);
+      if (replaying()) drawReplay(GPU_PEN);
+      else drawWorld(GPU_PEN);
       drawParticles();
       drawMeteors(GPU_PEN);
       flushInstances();
@@ -4389,6 +4701,12 @@
       u = useProgram(gpu.final);
       bindTexture(0, scene.tex, u.uScene);
       bindTexture(1, bloom[0].tex, u.uBloom);
+      bindTexture(2, bloom[BLOOM_LEVELS - 1].tex, u.uGlare);
+      gl.uniform2f(u.uBoard, view.x / window.innerWidth, 1 - view.y / window.innerHeight);
+      gl.uniform2f(u.uBoardSize, VIEW * view.scale / window.innerWidth, VIEW * view.scale / window.innerHeight);
+      const eye = project(headX, headY, surface(headX, headY) + 10);
+      gl.uniform2f(u.uFocus, eye.x, eye.y);
+      gl.uniform1f(u.uFocusSize, gameOver || !gameStarted ? 0.001 : 74 * view.scale * lens.zoom / Math.max(0.3, eye.w));
       gl.uniform2f(u.uView, window.innerWidth, window.innerHeight);
       gl.uniform1f(u.uTime, fxTime);
       gl.uniform1f(u.uBeat, beat);
@@ -4400,7 +4718,7 @@
       gl.uniform1f(u.uShatter, calm ? 0 : cam.shatter);
       const impact = project(cam.impactX, cam.impactY);
       gl.uniform2f(u.uImpact, impact.x, impact.y);
-      gl.uniform1f(u.uFlash, calm ? 0 : Math.min(0.9, cam.flash));
+      gl.uniform1f(u.uFlash, calm ? 0 : Math.min(gameOver ? 0.9 : 0.3, cam.flash));
       gl.uniform3f(u.uFlashColor, 0.55 + cam.flashColor.r * 0.45, 0.55 + cam.flashColor.g * 0.45, 0.55 + cam.flashColor.b * 0.45);
       loadDistortion(u, true);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
@@ -4490,6 +4808,7 @@
     const bodyX = new Float32Array(MAX_SAMPLES);
     const bodyY = new Float32Array(MAX_SAMPLES);
     const bodyZ = new Float32Array(MAX_SAMPLES);
+    const bodyS = new Float32Array(MAX_SAMPLES);   // girth, pinched where it goes through a portal
     // Samples above this are drawn after everything on the ground, so an arch
     // passes over what's under it.
     const LIFTED = 6;
@@ -4513,6 +4832,13 @@
         // back in from the other.
         if (Math.abs(b.x - a.x) > 1) x = f < 0.5 ? a.x + Math.sign(a.x - b.x) * f : b.x + Math.sign(b.x - a.x) * (1 - f);
         if (Math.abs(b.y - a.y) > 1) y = f < 0.5 ? a.y + Math.sign(a.y - b.y) * f : b.y + Math.sign(b.y - a.y) * (1 - f);
+        bodyS[n] = 1;
+        if (a.via) {
+          // Down one portal and up out of the other.
+          x = f < 0.5 ? a.x : a.via.x + (b.x - a.via.x) * (f - 0.5) * 2;
+          y = f < 0.5 ? a.y : a.via.y + (b.y - a.via.y) * (f - 0.5) * 2;
+          bodyS[n] = 0.25 + 0.75 * Math.min(1, Math.abs(f - 0.5) * 2);
+        }
         bodyX[n] = tileCentre(x);
         bodyY[n] = tileCentre(y);
         // Eased, so it leaves and meets the ground smoothly. Cells off the edge hang
@@ -4544,7 +4870,7 @@
         if (bodyZ[i] > LIFTED !== lifted) continue;
         const z = bodyZ[i] + RIDE_HEIGHT;
         const taper = Math.min(1, 0.32 + (n - 1 - i) * 0.07);
-        const r = radius * taper * (i % 3 ? 0.9 : 1.04) * (1 + swell(i * BODY_STEP) * 0.4);
+        const r = radius * taper * bodyS[i] * (i % 3 ? 0.9 : 1.04) * (1 + swell(i * BODY_STEP) * 0.4);
         pen.orb(bodyX[i], bodyY[i], r, colorOf(i), 1, 0.8, z);
         // Vertebrae, lit from inside.
         if (i % 3 === 0) pen.glow(bodyX[i], bodyY[i], r * 0.6, C.white, 0.4 + mood.fever * 0.3, z + r * 0.6);
@@ -4577,6 +4903,8 @@
 
     // Fraction of the current tick the snake has slid through.
     function slide() {
+      if (replay) return replay.t;
+      if (rewind) return 1;
       return !gameStarted || gameOver || hold ? 1 : Math.min(1, tickAcc / tickInterval());
     }
 
@@ -4584,7 +4912,7 @@
       const n = sampleBody(snake, tailGhost, slide());
       headX = bodyX[0];
       headY = bodyY[0];
-      const from = gameOver ? Math.floor(deadFor / VAPOR_MS / BODY_STEP) : 0;
+      const from = gameOver && !replay ? Math.floor(deadFor / VAPOR_MS / BODY_STEP) : 0;
       if (from >= n) return;
 
       headZ = bodyZ[0];
@@ -4611,7 +4939,11 @@
       if (hydraOut > 0.01) drawHydraHeads(pen, c, open);
       const flying = headZ > LIFTED;
       const head = () => drawSerpentHead(pen, headX, headY, faceX, faceY, 1 + beat * 0.06 + mood.fever * 0.22, c, C.red, open, 1, headZ);
-      if (!flying) head();
+      if (!flying) {
+        pen.shadow(headX + faceX * 6, headY + faceY * 6, 52, 1);
+        pen.shadow(headX + faceX * 6, headY + faceY * 6, 40, 1);
+        head();
+      }
       if (arched) drawSerpentBody(pen, n, 0, girth, bodyColor, true);
       if (flying) {
         head();
@@ -4621,7 +4953,7 @@
       }
       if (hydraLeft > 0) pen.ring(headX, headY, 27, 2.2, C.teal, 0.9, hydraLeft / HYDRA_MS);
       if (chronoLeft > 0) pen.ring(headX, headY, 32, 2.2, C.ice, 0.9, chronoLeft / CHRONO_MS);
-      if (hold) pen.ring(headX, headY, 24 + hold.left * 0.16, 3, C.red, 1);
+      if (hold && !replay) pen.ring(headX, headY, 24 + hold.left * 0.16, 3, C.red, 1);
     }
 
     // The mirrored twin: the same body through the centre of the board.
@@ -4668,7 +5000,7 @@
           const len = (96 - k * 8) * mood.fever;
           const dx = faceX * Math.cos(a) - faceY * Math.sin(a);
           const dy = faceX * Math.sin(a) + faceY * Math.cos(a);
-          pen.streak(bodyX[i], bodyY[i], bodyX[i] + dx * len, bodyY[i] + dy * len, 11, hue(rainbowHue * 2 + k * 34), 0.5,
+          pen.streak(bodyX[i], bodyY[i], bodyX[i] + dx * len, bodyY[i] + dy * len, 11, hue(rainbowHue * 2 + k * 34), 0.3,
             bodyZ[i] + 12, bodyZ[i] + 12 + (70 + flap * 130) * mood.fever);
         }
       }
@@ -4676,7 +5008,7 @@
 
     function drawBoss(pen) {
       const b = boss;
-      const t = b.still ? 1 : Math.min(1, b.acc / bossInterval());
+      const t = b.still ? 1 : Math.min(1, (b.acc + (replay ? replay.lag : 0)) / bossInterval());
       const n = sampleBody(b.body, b.ghost, t);
       const prismatic = b.color === C.white;
       const colorOf = i => b.hurt > 0.4 ? C.white : prismatic ? hue(-rainbowHue * 2 + i * 12) : i % 6 < 3 ? b.color : C.grey;
@@ -4794,6 +5126,31 @@
       }
     }
 
+    function drawRival(pen, r) {
+      const t = r.still ? 1 : Math.min(1, (r.acc + (replay ? replay.lag : 0)) / rivalInterval());
+      const n = sampleBody(r.body, r.ghost, t);
+      // Banded in its own colour, so it can't be mistaken for the player's rainbow.
+      drawSerpentBody(pen, n, 0, 9.5, i => i % 8 < 5 ? r.color : C.grey);
+      const len = Math.hypot(bodyX[0] - bodyX[1], bodyY[0] - bodyY[1]) || 1;
+      drawSerpentHead(pen, bodyX[0], bodyY[0], (bodyX[0] - bodyX[1]) / len, (bodyY[0] - bodyY[1]) / len,
+        0.85, r.color, C.white, 0.25, 1, bodyZ[0]);
+    }
+
+    function drawPortals(pen) {
+      const age = clock - portals.born;
+      const open = Math.min(1, age / 300, Math.max(0, PORTAL_TTL_MS - age) / 500);
+      for (const [p, c] of [[portals.a, C.blue], [portals.b, C.orange]]) {
+        const x = tileCentre(p.x), y = tileCentre(p.y);
+        pen.streak(x, y, x, y, 13, c, 0.3 * open, 0, 190);
+        pen.hole(x, y, 34 * open, c, 1, 3);
+        pen.ring(x, y, 17 * open, 3.2, c, 1, Math.max(0.001, 1 - age / PORTAL_TTL_MS), 4);
+        for (let i = 0; i < 5; i++) {
+          const a = -fxTime * 5 + i / 5 * Math.PI * 2, r = (24 - (fxTime * 26 + i * 5) % 16) * open;
+          pen.orb(x + Math.cos(a) * r, y + Math.sin(a) * r, 2, c, 1, 2, 8);
+        }
+      }
+    }
+
     function drawMonolith(pen, m) {
       const x = tileCentre(m.x), y = tileCentre(m.y);
       if (!m.up) {
@@ -4811,7 +5168,7 @@
     }
 
     function drawSeeker(pen, k) {
-      const t = Math.min(1, k.acc / seekerStepEvery());
+      const t = Math.min(1, (k.acc + (replay ? replay.lag : 0)) / seekerStepEvery());
       const e = t * t * (3 - 2 * t);
       const x = tileCentre(k.fromX + (k.x - k.fromX) * e), y = tileCentre(k.fromY + (k.y - k.fromY) * e);
       const z = 17 + Math.sin(fxTime * 8 + k.x) * 3;
@@ -4878,14 +5235,22 @@
       }
       for (const w of wells) {
         const s = wellStrength(w);
-        pen.glow(w.x, w.y, 190 * s, C.purple, 0.5 * s);
+        pen.glow(w.x, w.y, 150 * s, C.purple, 0.2 * s);
         pen.hole(w.x, w.y, 78 * s, C.purple, Math.min(1, s * 1.5));
       }
       if (breach && clock < breach.at) drawBreach(pen);
+      // Light shows go under everything you have to steer by, and share a budget: ten
+      // shockwaves at once are each a lot fainter than one.
+      const crowd = 1 / (1 + (waves.length + beams.length * 0.7 + arcs.length * 0.4) * 0.16);
+      for (const b of beams) pen.beam(b.x0, b.y0, b.x1, b.y1, b.r * (0.35 + 0.65 * b.life), b.c, Math.min(1, b.life * 1.4) * (0.35 + 0.65 * crowd), b.seed, 14);
+      for (const a of arcs) drawLightning(pen, a, 0.3 + 0.7 * crowd);
+      for (const w of waves) pen.ring(w.x, w.y, w.r, 2.5 + w.r * 0.012, w.c, w.life * w.life * 0.8 * crowd);
+      if (portals) drawPortals(pen);
       for (const m of monoliths) drawMonolith(pen, m);
       for (const f of foods) drawFood(pen, f);
       for (const p of pods) drawPod(pen, p);
       if (boss) drawBoss(pen);
+      for (const r of rivals) drawRival(pen, r);
       drawSnake(pen);
       for (const k of seekers) drawSeeker(pen, k);
       if (breach && clock >= breach.at) drawBreach(pen);
@@ -4894,16 +5259,33 @@
         pen.glow(s.x, s.y, 26, s.c, 1, z);
         pen.orb(s.x, s.y, 5, C.white, 1, 1, z);
       }
-      for (const b of beams) pen.beam(b.x0, b.y0, b.x1, b.y1, b.r * (0.35 + 0.65 * b.life), b.c, Math.min(1, b.life * 1.4), b.seed, 14);
-      for (const a of arcs) drawLightning(pen, a);
-      for (const w of waves) pen.ring(w.x, w.y, w.r, 3 + w.r * 0.018, w.c, w.life * w.life * 0.9);
       for (const t of floatingTexts) {
-        pen.streak(t.x - t.width * 0.4, t.y - t.size * 0.3, t.x + t.width * 0.4, t.y - t.size * 0.3, t.size * 1.6, t.c, 0.22 * t.life);
+        pen.streak(t.x - t.width * 0.4, t.y - t.size * 0.3, t.x + t.width * 0.4, t.y - t.size * 0.3, t.size * 1.4, t.c, 0.07 * t.life);
       }
     }
 
+    // The kill-cam: the last few seconds, slowed down and looping behind the
+    // results. Points the scene at a snapshot, draws, and puts everything back.
+    function drawReplay(pen) {
+      const at = replayAt % (past.length + 14);
+      const i = Math.min(past.length - 1, Math.floor(at));
+      const t = Math.min(1, at - i);
+      const now = { snake, tailGhost, direction, foods, seekers, monoliths, boss, rivals, portals, airTiles, landing };
+      const fx = [hazards, meteors, bolts, pods, breach];
+      recall(past[i]);
+      hazards = meteors = bolts = pods = [];
+      breach = null;
+      replay = { t, lag: t * past[i].interval };
+      drawWorld(pen);
+      replay = null;
+      recall(now);
+      [hazards, meteors, bolts, pods, breach] = fx;
+    }
+
+    const replaying = () => gameOver && past.length > 8 && currentMenu() === 'dead';
+
     // Re-jittered on every draw, so a bolt crawls for as long as it lives.
-    function drawLightning(pen, a) {
+    function drawLightning(pen, a, dim) {
       const steps = 9;
       let px = a.x0, py = a.y0, pz = 10;
       for (let i = 1; i <= steps; i++) {
@@ -4912,9 +5294,9 @@
         const x = a.x0 + (a.x1 - a.x0) * t + (Math.random() - 0.5) * wild;
         const y = a.y0 + (a.y1 - a.y0) * t + (Math.random() - 0.5) * wild;
         const z = Math.sin(t * Math.PI) * 46 + 10;
-        pen.streak(px, py, x, y, 13 * a.life, a.c, a.life, pz, z);
+        pen.streak(px, py, x, y, 11 * a.life, a.c, a.life * dim, pz, z);
         if (Math.random() < 0.25) {
-          pen.streak(x, y, x + (Math.random() - 0.5) * 70, y + (Math.random() - 0.5) * 70, 7 * a.life, a.c, a.life * 0.8, z, z + Math.random() * 60);
+          pen.streak(x, y, x + (Math.random() - 0.5) * 70, y + (Math.random() - 0.5) * 70, 6 * a.life, a.c, a.life * 0.7 * dim, z, z + Math.random() * 60);
         }
         px = x;
         py = y;
@@ -4931,6 +5313,7 @@
         bodyX[i] = VIEW / 2 + Math.cos(a) * 205 * wobble;
         bodyY[i] = VIEW / 2 + Math.sin(a) * 205 * wobble;
         bodyZ[i] = 0;
+        bodyS[i] = 1;
       }
       drawSerpentBody(pen, n, 0, 13, i => hue(rainbowHue + i * 2.2));
       const len = Math.hypot(bodyX[0] - bodyX[1], bodyY[0] - bodyY[1]) || 1;
@@ -4943,6 +5326,7 @@
     // Straight into the instance buffer: with ten thousand live this is the hot loop.
     function drawParticles() {
       const { x, y, z, vx, vy, vz, life, size, r, g, b } = parts;
+      const thin = 0.75 / (1 + parts.n / 5000);     // the more there are, the fainter each one
       for (let i = 0; i < parts.n && instCount < MAX_INSTANCES; i++) {
         const o = instCount++ * FLOATS;
         inst[o] = x[i];
@@ -4956,7 +5340,9 @@
         inst[o + 8] = r[i];
         inst[o + 9] = g[i];
         inst[o + 10] = b[i];
-        inst[o + 11] = Math.min(1, life[i] * 1.3);
+        // Sparks thin out around the head so they never hide what's in front of it.
+        const dx = x[i] - headX, dy = y[i] - headY, near = Math.min(1, (dx * dx + dy * dy) / 8100);
+        inst[o + 11] = Math.min(1, life[i] * 1.3) * (0.08 + 0.92 * near) * thin;
         inst[o + 12] = z[i];
         inst[o + 13] = z[i] - vz[i] * 1.6;
       }
@@ -5147,7 +5533,7 @@
         line('PRESS P / ESC / [START] TO RESUME', 295, LABEL(15), C.cyan);
       },
       dead() {
-        ctx.fillStyle = 'rgba(10, 0, 5, 0.74)';
+        ctx.fillStyle = replaying() ? 'rgba(10, 0, 5, 0.5)' : 'rgba(10, 0, 5, 0.74)';
         ctx.fillRect(0, 0, VIEW, VIEW);
         const rank = RANKS.find(([min]) => score >= min)[1];
         line('TOTAL EXTINCTION', 92, DISPLAY(44), C.red, 40);
@@ -5170,6 +5556,7 @@
           ctx.fillText(label, x, y + 14);
         });
         line('PRESS SPACE / ENTER / [A] TO RESPAWN', 486, LABEL(14), C.cyan);
+        if (replaying()) line('● REPLAY', 28, LABEL(11, 900), C.red, 12);
       }
     };
 
@@ -5186,10 +5573,13 @@
       const p = project(x, y, surface(x, y) + 14);
       const s = Math.max(0.6, Math.min(1.5, lens.zoom / Math.max(0.2, p.w), (VIEW / 2 - 6) / halfWidth));
       const half = Math.min(VIEW / 2, halfWidth * s + 4);
-      return {
-        x: Math.max(half, Math.min(VIEW - half, (p.x - view.x) / view.scale + VIEW / 2)),
-        y: Math.max(18, Math.min(VIEW - 8, (p.y - view.y) / view.scale + VIEW / 2)), s
-      };
+      const lx = Math.max(half, Math.min(VIEW - half, (p.x - view.x) / view.scale + VIEW / 2));
+      let ly = (p.y - view.y) / view.scale + VIEW / 2;
+      // Never over the head: slide clear of it, whichever way is shorter.
+      const h = project(headX, headY, surface(headX, headY));
+      const hx = (h.x - view.x) / view.scale + VIEW / 2, hy = (h.y - view.y) / view.scale + VIEW / 2;
+      if (Math.abs(lx - hx) < half + 34 && Math.abs(ly - hy) < 52) ly = ly <= hy || hy > VIEW - 80 ? hy - 52 : hy + 60;
+      return { x: lx, y: Math.max(18, Math.min(VIEW - 8, ly)), s };
     }
 
     // In ULTRA this canvas holds nothing but text, so it's only touched on frames
@@ -5213,6 +5603,7 @@
         const at = labelSpot(tileCentre(p.x), tileCentre(p.y), 100);
         p.labels.forEach((l, i) => ctx.drawImage(l.sprite, at.x - l.w / 2, at.y - 62 + i * 19, l.w, l.h));
       }
+      if (menu === 'dead' && overlayShown !== 'dead') $('screamer-text').classList.remove('screamer-active');
       if (menu) {
         ctx.save();
         MENUS[menu]();
@@ -5323,6 +5714,7 @@
       flat: { name: 'FLAT', pitch: 0, zoom: 1, follow: 0 }
     };
     const MENU_CAMERA = { pitch: 0.2, zoom: 0.97, follow: 0 };
+    const REPLAY_CAMERA = { pitch: 0.78, zoom: 1.25, follow: 0.6 };
     const CAMERA_ORDER = Object.keys(CAMERAS);
     let cameraMode = CAMERAS[storageGet('hyper_snake_camera')] ? storageGet('hyper_snake_camera') : 'dive';
     // Where the camera sits before shake and spikes, eased towards the mode.
@@ -5346,13 +5738,13 @@
 
     function updateCamera(ease) {
       const menu = currentMenu();
-      const mode = menu ? MENU_CAMERA : CAMERAS[cameraMode];
+      const mode = replaying() && !calm ? REPLAY_CAMERA : menu ? MENU_CAMERA : CAMERAS[cameraMode];
       const idle = menu === 'title' && !calm;
       boom3d.pitch = ease(boom3d.pitch, mode.pitch + (idle ? 0.16 + Math.sin(fxTime * 0.5) * 0.1 : 0), 0.06);
       boom3d.zoom = ease(boom3d.zoom, mode.zoom, 0.06);
-      boom3d.roll = ease(boom3d.roll, idle ? Math.sin(fxTime * 0.37) * 0.07 : 0, 0.05);
-      boom3d.focusX = ease(boom3d.focusX, mode.follow ? headX : VIEW / 2, 0.11);
-      boom3d.focusY = ease(boom3d.focusY, mode.follow ? headY - 40 : VIEW / 2, 0.11);
+      boom3d.roll = ease(boom3d.roll, idle ? Math.sin(fxTime * 0.37) * 0.07 : mode === REPLAY_CAMERA ? Math.sin(fxTime * 0.45) * 0.7 : 0, 0.05);
+      boom3d.focusX = ease(boom3d.focusX, VIEW / 2 + (headX - VIEW / 2) * mode.follow, 0.11);
+      boom3d.focusY = ease(boom3d.focusY, VIEW / 2 + (headY - 40 - VIEW / 2) * mode.follow, 0.11);
     }
 
     // World speed. Snaps down hard and eases back up.
@@ -5400,6 +5792,8 @@
       fxTime += dt / 1000;
       rainbowHue = (rainbowHue + (3 + mood.fever * 3) * step) % 360;
       if (gameOver) deadFor += dt;
+      // Half speed, and it ignores the slow motion it's replaying.
+      replayAt = replaying() ? replayAt + real / past[Math.min(past.length - 1, Math.floor(replayAt % (past.length + 14)))].interval * 0.5 : 0;
 
       const due = [];
       fxQueue = fxQueue.filter(q => (q.ms -= dt) > 0 || !due.push(q.fn));
@@ -5411,7 +5805,8 @@
       mood.boss = ease(mood.boss, (boss || bossDueAt) && !gameOver ? 1 : 0, 0.05);
       mood.chrono = ease(mood.chrono, chronoLeft > 0 ? 1 : 0, 0.12);
       mood.hold = ease(mood.hold, hold ? 1 : 0, 0.3);
-      mood.dead = ease(mood.dead, gameOver ? 1 : 0, 0.05);
+      mood.dead = ease(mood.dead, replaying() ? 0.25 : gameOver ? 1 : 0, 0.05);
+      mood.chrono = ease(mood.chrono, rewind ? 1 : 0, rewind ? 0.3 : 0);
       mood.heat = ease(mood.heat, Math.min(1, combo / 20), 0.05);
       hydraOut = ease(hydraOut, hydraLeft > 0 ? 1 : 0, 0.12);
       const s = SECTORS[sector % SECTORS.length];
@@ -5495,21 +5890,21 @@
     // Everything that moves drags the liquid along with it.
     function stirPool(step) {
       const speed = 0.35 + speedScale() * 0.3;
-      if (headZ < LIFTED) ink(headX, headY, faceX * speed * step, faceY * speed * step, 15, bodyColor(0), (0.3 + mood.fever * 0.2) * step);
-      // The body sways it from side to side, which is what curls the wake.
-      const back = snake[Math.min(3, snake.length - 1)], sway = Math.sin(fxTime * 13) * 0.55 * step;
-      if (onBoard(back.x, back.y)) ink(tileCentre(back.x), tileCentre(back.y), -faceY * sway, faceX * sway, 13, bodyColor(8), 0.1 * step);
-      if (mutations.has('mirror')) ink(VIEW - headX, VIEW - headY, -faceX * speed * step, -faceY * speed * step, 15, C.purple, 0.22 * step);
+      if (headZ < LIFTED) ink(headX, headY, faceX * speed * step, faceY * speed * step, 13, C.black, 0);
+      // The colour comes off the tail, so the wake is always behind you.
+      const end = snake.length - 1, tip = snake[end], prev = snake[end - 1];
+      const px = Math.sign(prev.x - tip.x), py = Math.sign(prev.y - tip.y), sway = Math.sin(fxTime * 11) * 0.7;
+      ink(tileCentre(tip.x), tileCentre(tip.y), (px * 0.5 - py * sway) * step, (py * 0.5 + px * sway) * step, 13, bodyColor(end * 3), 0.2 * step);
+      if (mutations.has('mirror')) ink(VIEW - headX, VIEW - headY, -faceX * speed * step, -faceY * speed * step, 13, C.purple, 0.08 * step);
       if (boss && onBoard(boss.body[0].x, boss.body[0].y)) {
-        ink(tileCentre(boss.body[0].x), tileCentre(boss.body[0].y), boss.dir.x * 0.6 * step, boss.dir.y * 0.6 * step, 22, boss.color, 0.22 * step);
+        ink(tileCentre(boss.body[0].x), tileCentre(boss.body[0].y), boss.dir.x * 0.6 * step, boss.dir.y * 0.6 * step, 20, boss.color, 0.12 * step);
       }
-      for (const k of seekers) ink(tileCentre(k.x), tileCentre(k.y), (k.x - k.fromX) * 0.12 * step, (k.y - k.fromY) * 0.12 * step, 12, C.red, 0.1 * step);
       // A singularity drains the pool into itself.
       for (const w of wells) ink(w.x, w.y, 0, 0, 95, C.purple, 0.03 * wellStrength(w) * step, -0.5 * wellStrength(w) * step);
     }
 
     function shedSparks(step) {
-      const chance = (0.14 + mood.fever * 0.22) * step;
+      const chance = (0.07 + mood.fever * 0.1) * step;
       for (let i = 0; i < snake.length; i++) {
         if (Math.random() > chance) continue;
         spark(tileCentre(snake[i].x) + (Math.random() - 0.5) * GRID, tileCentre(snake[i].y) + (Math.random() - 0.5) * GRID,
@@ -5574,13 +5969,14 @@
       if (lowGraphics) {
         drawFlatBoard();
         ctx.lineCap = 'round';
-        drawWorld(FLAT_PEN);
+        if (replaying()) drawReplay(FLAT_PEN);
+        else drawWorld(FLAT_PEN);
         drawMeteors(FLAT_PEN);
         ctx.globalAlpha = 1;
       } else {
         // Amplitude is authored against a 540px board; without the scale a shake
         // that reads as violent at default size is a twitch at fullscreen.
-        const amp = calm ? 0 : cam.shake * 1.5 * view.scale;
+        const amp = calm ? 0 : cam.shake * 0.8 * view.scale;
         const kick = calm ? 0 : view.scale;
         lens.x = (Math.random() - 0.5) * amp + cam.kickX * kick;
         lens.y = (Math.random() - 0.5) * amp + cam.kickY * kick;
