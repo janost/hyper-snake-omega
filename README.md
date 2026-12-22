@@ -11,7 +11,7 @@
 [![Top language](https://img.shields.io/github/languages/top/janost/hyper-snake-omega?style=for-the-badge&color=ff0055&labelColor=120018)](index.html)
 
 [![ONE FILE](https://img.shields.io/badge/ONE_FILE-index.html-ff0055?style=for-the-badge&labelColor=120018)](index.html)
-[![LINES](https://img.shields.io/badge/LINES-4%2C500-ff5500?style=for-the-badge&labelColor=120018)](index.html)
+[![LINES](https://img.shields.io/badge/LINES-5%2C146-ff5500?style=for-the-badge&labelColor=120018)](index.html)
 [![DEPENDENCIES](https://img.shields.io/badge/DEPENDENCIES-0-00ff66?style=for-the-badge&labelColor=120018)](#-how-to-run-locally)
 [![BUILD STEP](https://img.shields.io/badge/BUILD_STEP-NONE-00ffff?style=for-the-badge&labelColor=120018)](#-how-to-run-locally)
 [![RENDERER](https://img.shields.io/badge/RENDERER-RAW_WEBGL2-ff0055?style=for-the-badge&labelColor=120018)](#-the-fx-pipeline)
@@ -22,7 +22,7 @@
 [![THROTTLE](https://img.shields.io/badge/THROTTLE-FULL_GAS-ffee00?style=for-the-badge&labelColor=120018)](#-100-vibe-coded-zero-breaks-full-gas)
 [![BRAKES](https://img.shields.io/badge/BRAKES-NOT_FITTED-00ffff?style=for-the-badge&labelColor=120018)](#-100-vibe-coded-zero-breaks-full-gas)
 
-[![TROPHIES](https://img.shields.io/badge/TROPHIES-59-ffee00?style=for-the-badge&labelColor=120018)](#-59-persistent-achievements)
+[![TROPHIES](https://img.shields.io/badge/TROPHIES-67-ffee00?style=for-the-badge&labelColor=120018)](#-67-persistent-achievements)
 [![AUDIO](https://img.shields.io/badge/AUDIO-100%25_SYNTHESIZED-bd00ff?style=for-the-badge&labelColor=120018)](#-hardcore-procedural-audio-engine-web-audio-api)
 [![BPM](https://img.shields.io/badge/BPM-150-ff0055?style=for-the-badge&labelColor=120018)](#-hardcore-procedural-audio-engine-web-audio-api)
 [![GRID](https://img.shields.io/badge/GRID-20x20-00ff66?style=for-the-badge&labelColor=120018)](#-it-scales-to-anything-you-throw-at-it)
@@ -30,7 +30,7 @@
 
 # [▶ PLAY IT RIGHT NOW](https://janost.github.io/hyper-snake-omega/)
 
-<img src="screenshots/webgl2/hero.webp" alt="Rainbow Fever igniting: shockwaves bending the grid and the whole screen around an 86-segment chromatic snake as it warps through the wall, at 48,210 points" width="100%">
+<img src="screenshots/webgl2/hero.webp" alt="Rainbow Fever igniting: shockwaves bending the grid and the whole screen around an 86-segment chromatic snake as it warps through the wall, with the equalizer skyline and the leviathan behind it" width="100%">
 
 <sub><b>RAINBOW FEVER.</b> 86 segments, 27 bites deep, 280% engine speed, walls turned off, spacetime optional.</sub>
 
@@ -57,9 +57,9 @@ Nothing here is a sprite. Nothing here is an MP3. **Every pixel and every sound 
 
 <div align="center">
 
-<img src="screenshots/webgl2/gameplay.webp" alt="Animated gameplay: the snake eating through the grid, firing laser cross-beams, breathing fire, and entering Rainbow Fever" width="640">
+<img src="screenshots/webgl2/gameplay.webp" alt="Animated gameplay: the snake eating through the grid, jumping, firing laser cross-beams, breathing fire, and entering Rainbow Fever" width="640">
 
-<sub>Five seconds of it. Cross-beams, dragon breath, and Fever kicking in.</sub>
+<sub>Five seconds of it. A hyperjump, cross-beams, dragon breath, and Fever kicking in.</sub>
 
 </div>
 
@@ -69,9 +69,9 @@ Nothing here is a sprite. Nothing here is an MP3. **Every pixel and every sound 
 
 <div align="center">
 
-<img src="screenshots/webgl2/arsenal.webp" alt="Six panels: a nuke scorching the tail, a black hole bending the grid, cyan laser cross-beams, a hyper star payout, a spined boss serpent under fire, and dragon breath tearing across the board" width="100%">
+<img src="screenshots/webgl2/arsenal.webp" alt="Six panels: a nuke scorching the tail, a black hole bending the grid, cyan laser cross-beams, a spined boss serpent under fire, dragon breath tearing across the board, and a hypernova" width="100%">
 
-<sub>Nuke · Singularity · Cross-beam · Hyper Star · Boss · Dragon Breath</sub>
+<sub>Nuke · Singularity · Cross-beam · Boss · Dragon Breath · Hypernova</sub>
 
 </div>
 
@@ -104,6 +104,20 @@ Hit **SPACE** and the snake breathes fire: a three-tile-wide jet from your face 
 - **It burns through your own body.** Boxed yourself in? Cut your way out.
 
 You start with one charge, hold up to three, and earn one for every 6 cores.
+
+**Save up all three, get into Fever, then press it.** That's a **HYPERNOVA**: every charge at once in every direction, the whole board in one bite, 24 HP off a boss, and a cracked screen.
+
+<img src="screenshots/webgl2/nova.webp" alt="Hypernova: rainbow beams tearing out of the snake in every direction while the whole board detonates" width="100%">
+
+### ⤴️ HYPERJUMP
+
+Hit **E** and the snake leaves the board. You're airborne for four tiles, over your own body, over a boss, over anything except a wall.
+
+- **Your body follows you over**, so every jump leaves an arch. Drive under it.
+- **You land like a bomb.** The slam sets off every core around you and takes 4 HP off a boss.
+- It gets you out of bullet time, if what was about to kill you wasn't a wall.
+
+<img src="screenshots/webgl2/chase.webp" alt="Chase camera, low behind the snake as it arches over its own body, with the landing zone marked by a cyan ring" width="100%">
 
 ### 🕶️ BULLET TIME
 
@@ -154,6 +168,25 @@ Eat enough and something notices. The siren goes off, the tunnel turns red, and 
 
 Five of them take turns, NIDHOGG to OUROBOROS PRIME, and they come back stronger. Slaying one pays a bounty, drops everything it stole, kicks you into Fever and **breaks through to the next sector**: six of them, each with its own palette and its own key for the soundtrack.
 
+### 🧬 MUTATIONS
+
+Then three pods land. **Eat one, keep it for the rest of the run.** The other two are gone.
+
+<img src="screenshots/webgl2/mutations.webp" alt="Three mutation pods on the board under pillars of light: Shadow Clone, Phoenix Heart and Storm Coils" width="100%">
+
+| | MUTATION | WHAT IT DOES |
+|---|---|---|
+| 🪞 | **Shadow Clone** | A mirrored twin crosses the board opposite you, eating whatever it touches. |
+| 🔥 | **Phoenix Heart** | The next time you die, you don't. You go up in flames and come back in Fever. |
+| 🌩️ | **Storm Coils** | Lightning grabs the nearest core for you every 4.5 seconds. |
+| 🧨 | **Volatile Blood** | Plain cores set off everything within 2 tiles. |
+| 🧲 | **Magnetic Scales** | Cores within 6 tiles crawl towards your head. |
+| 🧬 | **Twin Helix** | Dragon Breath fires out of both ends. |
+| ⚗️ | **Breath Reactor** | A breath charge every 4 cores instead of 6. |
+| 🦘 | **Gravity Boots** | Two more tiles of jump and a bigger slam. |
+| 💰 | **Midas Fangs** | Half as many points again. |
+| 🧊 | **Cold Blood** | Streaks last 1.5 seconds longer. |
+
 ---
 
 ## 🌈 RAINBOW FEVER GODMODE
@@ -171,11 +204,11 @@ For eight seconds (thirty, if you're good) you are not playing snake. You are a 
 
 ---
 
-## 🏆 59 PERSISTENT ACHIEVEMENTS
+## 🏆 67 PERSISTENT ACHIEVEMENTS
 
 Tracked live in the cyber-sidebar and saved across sessions via `localStorage`. The unlocks themselves are permanent. The ones marked **per run** have to be earned inside a single life and their counters reset the moment you respawn; the ones marked **lifetime** tally across every run you have ever played.
 
-Fifty-eight of them are earnable. The fifty-ninth is what you get for taking the other fifty-eight.
+Sixty-six of them are earnable. The sixty-seventh is what you get for taking the other sixty-six.
 
 - 🩸 **FIRST BLOOD** — Devour your first cyber-matter core.
 - ⚡ **HYPER VELOCITY** — Reach a 5x combo streak.
@@ -235,6 +268,14 @@ Fifty-eight of them are earnable. The fifty-ninth is what you get for taking the
 - 🧨 **CRITICAL MASS** — Set off 7 more cores with a single bite.
 - 🧿 **OMEGA STREAK** — Reach a 50x combo streak.
 - 🌍 **UNIVERSE LANDLORD (250K)** — Score over 250,000 points.
+- 🌙 **ONE GIANT LEAP** — Jump over your own body.
+- 🌉 **TROLL BRIDGE** — Drive under your own arch.
+- 🏇 **MATADOR** — Jump clean over a boss.
+- 🔨 **GROUND ZERO** — Set off 3 cores with one landing.
+- 🧬 **MUTANT** — Take your first mutation.
+- 👾 **APEX ORGANISM** — Stack 5 mutations, **per run**.
+- 🐦 **BACK FROM THE ASHES** — Rise from the dead.
+- ✴️ **HYPERNOVA** — Breathe with 3 charges during Fever.
 - 🏆 **SINGULARITY COMPLETE** — Unlock every other trophy.
 
 ---
@@ -255,14 +296,16 @@ A time stop drags the music down with it. **M** mutes the lot, and it remembers.
 
 ## 🎮 CONTROLS & HARDWARE SUPPORT
 
-- ⌨️ **Keyboard**: Arrow Keys or WASD to steer, **Space** to breathe fire, Space / Enter to restart, **P** / **Esc** to pause, **M** for sound, **F** for fullscreen.
+- ⌨️ **Keyboard**: Arrow Keys or WASD to steer, **Space** to breathe fire, **E** to jump, **C** to change camera, Space / Enter to restart, **P** / **Esc** to pause, **M** for sound, **F** for fullscreen.
 - 🎮 **Xbox / Bluetooth Gamepad API**:
   - **D-Pad / Left Thumbstick**: Full 4-way navigation with analog deadzone filtering.
-  - **A / X / Start button**: Start game / Instant Respawn. Mid-run, **Start** pauses and **A / X / RB / RT** breathe fire.
+  - **A / X / Start button**: Start game / Instant Respawn. Mid-run, **Start** pauses, **A / X / RB / RT** breathe fire, **B / LB / LT** jump and **Y** changes camera.
   - **Dual-Rumble Haptic Feedback**: Dynamic low/high-frequency motor vibration triggers on eating, nuke detonations, laser bursts, black holes, and deaths.
-- 📱 **Touch D-Pad**: Automatic on-screen touch overlay on phones & tablets, with its own breath button. Turn the phone sideways and it moves next to the board.
+- 📱 **Touch D-Pad**: Automatic on-screen touch overlay on phones & tablets, with its own breath and jump buttons. Turn the phone sideways and it moves next to the board.
 
 Plug a controller in and the pad **rumbles differently for every kind of death and every kind of pickup.** A nuke is not the same handful of vibration as a laser.
+
+Three cameras, on **C**. **DIVE** looks down the table, **CHASE** rides low behind your head, **FLAT** is the classic top-down view. None of them ever turn the board, so up is always up.
 
 Tab away and the game drops into **STASIS LOCK** on its own. The combo window, the food fuses, the fever clock and the run timer all freeze with it, so a pause never costs you a streak.
 
@@ -292,25 +335,30 @@ The world is always 540x540 units, whatever size it's shown at. The board is onl
 Raw WebGL2. No engine, no sprites on disk, no shader files, no asset folder. Every frame:
 
 1. **The tunnel**: a nebula-lined wormhole computed from noise at quarter resolution. Fever folds it into a kaleidoscope, bosses turn it red, and it flies faster as you do.
-2. **The board**: a slab of dark glass. The grid lines are bent in the shader by every live shockwave and singularity.
-3. **The world**: snakes, cores, beams, lightning, rings and up to 12,000 particles are all instances of one shape, drawn in a single call.
-4. **Bloom**: a five-level HDR down/upsample chain.
-5. **The lens**: shockwaves refract the final image, black holes bend light around themselves, and chromatic aberration, glitching, colour grading and CRT scanlines go on last.
+2. **The leviathan**: something the size of a building, swimming figure-eights behind the board. It speeds up and turns red when a boss is out.
+3. **The board**: a slab of dark glass. The grid lines are bent in the shader by every live shockwave and singularity. Around it stands a skyline that is the live spectrum of the soundtrack.
+4. **The world**: snakes, cores, beams, lightning, rings and up to 12,000 particles are all instances of one shape, drawn in a single call. Everything has height: bodies arch and cast shadows, debris flies up past the camera, falls back and bounces.
+5. **Bloom**: a five-level HDR down/upsample chain.
+6. **The lens**: shockwaves refract the final image, black holes bend light around themselves, death shatters the whole picture like a pane of glass, and chromatic aberration, glitching, colour grading and CRT scanlines go on last.
 
 On top of that:
 
 - **The body glides.** It's sampled along its path between ticks instead of jumping a tile at a time, and a bite sends a swallow down the whole length of it.
-- **The camera** shakes, kicks, zooms, and banks the board towards wherever your head is.
+- **The camera** swoops in at the start of a run, whips round the board when a boss dies, and banks towards wherever your head is.
 - **Hit-stop and slow motion** on nukes, big chains, boss kills and death.
+- **Dying breaks the screen.** Literally.
+
+<img src="screenshots/webgl2/shatter.webp" alt="Death: the entire screen cracked into shards of glass, each showing its own displaced piece of the explosion" width="100%">
+
 - **It looks after itself.** If the GPU can't hold 60fps, the render resolution drops until it can.
 
 Same machine (Radeon Vega integrated graphics, 1080p, vsync off), before and after the move off canvas 2D:
 
 | scene | canvas 2D | WebGL2 |
 |---|---|---|
-| title screen | 90 fps | 560 fps |
-| Fever, 76 segments | 69 fps | 363 fps |
-| an omega chain every half second | 36 fps | 110 fps, with 11,000 particles |
+| title screen | 90 fps | 721 fps |
+| Fever, 76 segments | 69 fps | 457 fps |
+| an omega chain every half second | 36 fps | 141 fps, with 10,000 particles |
 
 **LOW GFX turns off every one of these** and draws the board flat on a plain 2D canvas. The game plays identically; it just stops painting. It's also the fallback on anything without WebGL2.
 
@@ -320,7 +368,7 @@ Same machine (Radeon Vega integrated graphics, 1080p, vsync off), before and aft
 
 No design doc. No sprint board. No tickets. No stand-up. No architecture review. No "let's circle back on the particle budget."
 
-I sat down, put the throttle on the floor and never lifted off it. The synth engine, the shader stack, the gravity wells, the boss brains, the 59-trophy tracker, the gamepad rumble curves, all of it got built in one continuous full-gas run on vibes alone. When something felt like it should exist, it went in. When it felt slow, it got faster. That was the entire process.
+I sat down, put the throttle on the floor and never lifted off it. The synth engine, the shader stack, the gravity wells, the boss brains, the 67-trophy tracker, the gamepad rumble curves, all of it got built in one continuous full-gas run on vibes alone. When something felt like it should exist, it went in. When it felt slow, it got faster. That was the entire process.
 
 The whole thing is still one file. That was never the plan, it just never stopped being true.
 
@@ -334,7 +382,7 @@ This game strobes hard by default. Full gas has an off switch, and here it is.
 
 The **GFX** button in the HUD switches between **ULTRA** and **LOW**; LOW drops the whole GPU layer: the bloom, the screen shake, the full-screen flashes, the glitching, the chromatic aberration, the tunnel, the particles and every looping animation, and the choice is remembered in `localStorage`.
 
-If your OS is set to **reduce motion**, the game starts in LOW automatically, and even if you switch back to ULTRA the flashes, shake, glitching, distortion and beat pulse stay off.
+If your OS is set to **reduce motion**, the game starts in LOW automatically, and even if you switch back to ULTRA the flashes, shake, glitching, distortion, shattering, camera swoops and beat pulse stay off.
 
 | 🔥 ULTRA | 🧊 LOW |
 |---|---|
