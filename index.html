@@ -368,7 +368,7 @@
 
     /* Layout box for the board. In ULTRA it's invisible: the frame, the grid and
        everything on it are drawn by #gl behind it, and the canvas inside only
-       carries text. It takes the same camera transform the GL world does. */
+       carries text. */
     #stage {
       position: relative;
       flex: 1 1 auto;
@@ -384,8 +384,6 @@
       align-items: center;
       justify-content: center;
       padding: var(--rig-pad);
-      transform-origin: center center;
-      will-change: transform;
     }
 
     canvas#game {
@@ -699,8 +697,7 @@
         </div>
       </div>
 
-      <!-- Game Canvas Rig. Only the rig follows the camera; the rest of the stage
-           stays put so it can be read. -->
+      <!-- Layout box for the board, plus the readouts that sit on its edges -->
       <div id="stage">
         <div id="rig-container">
           <canvas id="game" width="540" height="540"></canvas>
@@ -1282,6 +1279,8 @@
       { id: 'hypernova', icon: '✴️', title: 'HYPERNOVA', desc: 'Breathe with 3 charges during Fever' },
       { id: 'exterminator', icon: '🛸', title: 'EXTERMINATOR', desc: 'Destroy 10 seekers in one run' },
       { id: 'demolition', icon: '🗿', title: 'DEMOLITION', desc: 'Topple 10 monoliths in one run' },
+      { id: 'surfer', icon: '🏄', title: 'SURF THE LEVIATHAN', desc: 'Be in the air above it when it breaches' },
+      { id: 'whale_watcher', icon: '🐋', title: 'WHALE WATCHER', desc: 'Survive 3 breaches in one run' },
       { id: 'omniscient', icon: '🏆', title: 'SINGULARITY COMPLETE', desc: 'Unlock every other trophy' }
     ];
 
@@ -1522,6 +1521,16 @@
     const MONOLITH_POINTS = 40;
     const MONOLITH_HEIGHT = 46;
 
+    // The breach: the leviathan comes up through one edge of the board and down
+    // through the other, three tiles wide. Being airborne is the only way to share
+    // the lane with it.
+    const BREACH_FIRST_MS = 38000;
+    const breachEvery = () => Math.max(17000, 32000 - sector * 2500);
+    const BREACH_WARN_MS = 2500;
+    const BREACH_MS = 2100;
+    const BREACH_RADIUS = 42;
+    const SURF_POINTS = 500;
+
     // Bosses
     const FIRST_BOSS_AT = 18;       // cores eaten
     const BOSS_WARN_MS = 2200;
@@ -1536,14 +1545,15 @@
     ];
 
     // Every boss kill breaks through to the next one. a, b and c are the tunnel
-    // and grid palette, key transposes the soundtrack.
+    // and grid palette, key transposes the soundtrack, land is the shape of the
+    // board: dome, half-pipe, swell, saddle, in world units.
     const SECTORS = [
-      { name: 'NEON ABYSS', a: [0.35, 0.0, 0.9], b: [1.0, 0.0, 0.45], c: [0.0, 0.9, 1.0], key: 0 },
-      { name: 'BLOOD NEBULA', a: [0.55, 0.0, 0.1], b: [1.0, 0.25, 0.0], c: [1.0, 0.1, 0.35], key: 2 },
-      { name: 'TOXIC HIVE', a: [0.0, 0.35, 0.15], b: [0.45, 1.0, 0.0], c: [0.0, 1.0, 0.6], key: -2 },
-      { name: 'SOLAR FORGE', a: [0.7, 0.18, 0.0], b: [1.0, 0.75, 0.05], c: [1.0, 0.4, 0.1], key: 3 },
-      { name: 'VOID CATHEDRAL', a: [0.02, 0.1, 0.55], b: [0.35, 0.5, 1.0], c: [0.75, 0.9, 1.0], key: 5 },
-      { name: 'OMEGA POINT', a: [0.6, 0.0, 0.7], b: [1.0, 0.85, 0.2], c: [0.2, 1.0, 0.95], key: 7 }
+      { name: 'NEON ABYSS', a: [0.35, 0.0, 0.9], b: [1.0, 0.0, 0.45], c: [0.0, 0.9, 1.0], key: 0, land: [0, 0, 7, 0] },
+      { name: 'BLOOD NEBULA', a: [0.55, 0.0, 0.1], b: [1.0, 0.25, 0.0], c: [1.0, 0.1, 0.35], key: 2, land: [0, 0, 26, 0] },
+      { name: 'TOXIC HIVE', a: [0.0, 0.35, 0.15], b: [0.45, 1.0, 0.0], c: [0.0, 1.0, 0.6], key: -2, land: [74, 0, 5, 0] },
+      { name: 'SOLAR FORGE', a: [0.7, 0.18, 0.0], b: [1.0, 0.75, 0.05], c: [1.0, 0.4, 0.1], key: 3, land: [0, 88, 6, 0] },
+      { name: 'VOID CATHEDRAL', a: [0.02, 0.1, 0.55], b: [0.35, 0.5, 1.0], c: [0.75, 0.9, 1.0], key: 5, land: [-86, 0, 6, 0] },
+      { name: 'OMEGA POINT', a: [0.6, 0.0, 0.7], b: [1.0, 0.85, 0.2], c: [0.2, 1.0, 0.95], key: 7, land: [0, 0, 16, 58] }
     ];
 
     // Announced the moment the combo streak lands exactly on one of these.
@@ -1587,6 +1597,9 @@
     let monoliths = [];  // { x, y, born, up }
     let nextSeekerAt = 0, nextMonolithAt = 0;
     let dodgeReadyAt = 0;
+    // { row, lane, way, at, swept, surfed }: `at` is when it surfaces.
+    let breach = null;
+    let nextBreachAt = 0;
     let magnetAt = 0, stormAt = 0;
     let sector = 0;
 
@@ -1626,7 +1639,7 @@
     function newRun() {
       return {
         cores: 0, nukes: 0, blackholes: 0, lasers: 0, fevers: 0, warps: 0, feverMs: 0,
-        bosses: 0, dodges: 0, mutations: 0, seekers: 0, monoliths: 0, chronos: 0, hydraEats: 0, maxCombo: 0, maxChain: 0, maxLength: START_LENGTH,
+        bosses: 0, dodges: 0, mutations: 0, seekers: 0, monoliths: 0, breaches: 0, chronos: 0, hydraEats: 0, maxCombo: 0, maxChain: 0, maxLength: START_LENGTH,
         eaten: new Set(), corners: new Set(), straight: 0, killer: ''
       };
     }
@@ -1756,6 +1769,7 @@
 
     function burst(x, y, count, colors, speed = 1) {
       if (lowGraphics) return;
+      ink(x, y, 0, 0, 14 + Math.min(46, count * 0.12), colors[0], Math.min(0.8, count / 200), Math.min(1.7, count / 110) * speed);
       for (let i = 0; i < count; i++) {
         const ang = Math.random() * Math.PI * 2;
         // Squared, so most debris hangs around the blast and a few shards fly.
@@ -1779,6 +1793,17 @@
     function lightning(x0, y0, x1, y1, c) {
       if (lowGraphics) return;
       arcs.push({ x0, y0, x1, y1, c, life: 1 });
+    }
+
+    // Things that stir the pool under the board: a push, an outward blast, or both,
+    // and a colour. The solver drains the list every frame.
+    let splats = [];
+    let poolTime = 0;             // seconds of flow owed to it
+    const MAX_PENDING_SPLATS = 48;
+
+    function ink(x, y, vx, vy, r, c, amount, blast = 0) {
+      if (lowGraphics || !gpu || !gpu.pool || splats.length >= MAX_PENDING_SPLATS) return;
+      splats.push({ x, y, vx, vy, r, c, ink: amount, blast });
     }
 
     // LOW keeps these: a flat fading line, but it shows what the shot covered.
@@ -1904,6 +1929,8 @@
       nextSeekerAt = SEEKER_FIRST_MS;
       nextMonolithAt = MONOLITH_FIRST_MS;
       dodgeReadyAt = 0;
+      breach = null;
+      nextBreachAt = BREACH_FIRST_MS;
       magnetAt = stormAt = 0;
       airTiles = 0;
       landing = false;
@@ -2035,6 +2062,7 @@
       for (let i = 0; i < snake.length - 1; i++) {
         if (snake[i].x === x && snake[i].y === y && airborne(snake[i]) === flying) return 'OUROBOROS SELF DESTRUCTION';
       }
+      if (!flying && underLeviathan({ x, y })) return 'SWALLOWED BY THE LEVIATHAN';
       if (!flying && monoliths.some(m => m.up && m.x === x && m.y === y)) return 'IMPALED ON A MONOLITH';
       if (!flying && seekers.some(k => k.x === x && k.y === y)) return 'HUNTED DOWN';
       if (boss && !flying && boss.body.some(c => c.x === x && c.y === y)) return `DEVOURED BY ${boss.name}`;
@@ -2745,6 +2773,113 @@
       }
     }
 
+    /* --- The breach ------------------------------------------------------------- */
+    // Where along the lane, in tiles, its nose and the end of its tail are.
+    const BREACH_LENGTH = 17;
+    const breachNose = () => -3 + (clock - breach.at) / BREACH_MS * (TILES + BREACH_LENGTH + 6);
+    const alongLane = c => {
+      const at = breach.row ? c.x : c.y;
+      return breach.way > 0 ? at : TILES - 1 - at;
+    };
+    const inLane = c => Math.abs((breach.row ? c.y : c.x) - breach.lane) <= 1;
+
+    function underLeviathan(c) {
+      if (!breach || clock < breach.at || !inLane(c)) return false;
+      const nose = breachNose(), at = alongLane(c);
+      return at <= nose && at >= nose - BREACH_LENGTH;
+    }
+
+    function callLeviathan() {
+      const h = snake[0];
+      const row = Math.random() < 0.5;
+      // Aimed near the head, never dead on it.
+      const near = (row ? h.y : h.x) + (Math.random() < 0.5 ? -1 : 1) * Math.floor(Math.random() * 4);
+      breach = {
+        row, lane: Math.max(1, Math.min(TILES - 2, near)), way: Math.random() < 0.5 ? 1 : -1,
+        at: clock + BREACH_WARN_MS, swept: -1, surfed: false
+      };
+      sfx('siren');
+      scream('🌊 IT’S COMING UP 🌊', C.red, 1900);
+      announce('It is coming up');
+      punch({ shake: 16, aberration: 5, glitch: 0.4 });
+      rumble(1800, 0.3, 0.7);
+    }
+
+    function updateBreach() {
+      if (!breach) {
+        if (clock < nextBreachAt) return;
+        // One monster at a time.
+        if (boss || bossDueAt) nextBreachAt = clock + 4000;
+        else callLeviathan();
+        return;
+      }
+      if (clock < breach.at) return;
+      const b = breach;
+      const nose = breachNose();
+      if (b.swept < 0) {
+        b.swept = 0;
+        sfx('roar');
+        scream('🐋 LEVIATHAN 🐋', C.white, 1300);
+        punch({ shake: 60, zoom: 1.18, aberration: 11, glitch: 0.4 });
+        rumble(1500, 1, 1);
+      }
+
+      // Everything on the tiles the nose has just reached.
+      for (; b.swept < Math.min(TILES, nose); b.swept++) {
+        const here = c => inLane(c) && alongLane(c) === b.swept;
+        const tile = b.way > 0 ? b.swept : TILES - 1 - b.swept;
+        const x = tileCentre(b.row ? tile : b.lane), y = tileCentre(b.row ? b.lane : tile);
+        burst(x, y, 40, [C.cyan, C.blue, C.ice], 1.1);
+        const side = b.swept % 2 ? 1 : -1;
+        ink(x, y, b.row ? b.way * 1.3 : side * 1.1, b.row ? side * 1.1 : b.way * 1.3, 34, b.swept % 3 ? C.blue : C.cyan, 0.4);
+        if (b.swept % 4 === 0) {
+          wave(x, y, C.ice, 420);
+          punch({ shake: 34 });
+        }
+        breakThreats(here);
+        foods = foods.filter(f => !here(f));
+        const bitten = feverActive ? -1 : snake.findIndex((c, i) => i > 0 && !airborne(c) && here(c));
+        if (bitten > 0) {
+          severTail(Math.max(3, bitten), '🐋 BITTEN IN HALF', C.red);
+          combo = Math.floor(combo / 2);
+          sfx('shock');
+        }
+      }
+
+      const head = snake[0];
+      if (underLeviathan(head)) {
+        if (airborne(head)) {
+          surf(b);
+        } else if (!feverActive) {
+          die('SWALLOWED BY THE LEVIATHAN');
+          return;
+        }
+      }
+      if (nose - BREACH_LENGTH > TILES + 2) {
+        breach = null;
+        nextBreachAt = clock + breachEvery();
+        topUpFoods();
+        if (++run.breaches >= 3) unlockAchievement('whale_watcher');
+      }
+    }
+
+    function surf(b) {
+      if (b.surfed) return;
+      b.surfed = true;
+      unlockAchievement('surfer');
+      const pts = Math.round(SURF_POINTS * multiplier());
+      addScore(pts);
+      const x = tileCentre(snake[0].x), y = tileCentre(snake[0].y);
+      floatText(`🏄 SURFED THE LEVIATHAN +${pts}`, x, y - 30, C.cyan, 1.6);
+      scream('🏄 SURF’S UP 🏄', C.cyan, 1400);
+      announce('Surf\'s up');
+      sfx('fever');
+      hitStop = Math.max(hitStop, 120);
+      slowMo = Math.max(slowMo, 500);
+      punch({ zoom: 1.25, flash: 0.5, color: C.cyan, aberration: 10 });
+      burst(x, y, 180, [C.cyan, C.blue, C.ice], 1.4);
+    }
+
     /* --- Dragon Breath ------------------------------------------------------- */
     // A three-tile-wide jet from the head to the edge of the board. It sets off
     // every core it touches as one bite, scorches a boss, and burns straight
@@ -2773,6 +2908,7 @@
       cam.kickX = -d.x * 34;
       cam.kickY = -d.y * 34;
       rumble(420, 1, 0.8);
+      for (let i = 1; i < 9; i++) ink(x + d.x * i * 48, y + d.y * i * 48, d.x * 3.2, d.y * 3.2, 34, C.orange, 0.45);
       for (const way of twin ? [1, -1] : [1]) {
         const dx = d.x * way, dy = d.y * way;
         beam(x + dx * 12, y + dy * 12, x + dx * 1600, y + dy * 1600, 62, way > 0 ? C.orange : C.lime, 0.03);
@@ -3191,6 +3327,7 @@
       updateMutations();
       updateMonoliths();
       updateSeekers(dt);
+      if (!gameOver) updateBreach();
       if (gameOver) return;
       updateBoss(dt);
 
@@ -3217,16 +3354,15 @@
     /* =========================================================================
        6. GPU RENDERER (WebGL2)
 
-       tunnel (quarter res) -> scene: stars, board, one instanced draw for every
+       pool (fluid solver) -> tunnel (quarter res) -> scene: stars, board, one instanced draw for every
        primitive in the world -> bloom chain -> composite: gravitational lensing,
        shockwave refraction, chromatic aberration, glitch, grade, CRT.
 
        The canvas covers the viewport. `uH` maps the board plane onto it and `uUp`
-       adds height, with the same camera transform CSS puts on the rig, so the text
-       canvas and the world shake, zoom and tilt as one.
+       adds height. Text goes on the 2D canvas over the board, placed by project().
        ========================================================================= */
     const glCanvas = $('gl');
-    const PERSPECTIVE = 860;          // camera distance in world units, shared with the rig's CSS
+    const PERSPECTIVE = 860;          // camera distance in world units
     const MAX_SCENE_PIXELS = 2.6e6;   // 1440p-ish; past this the extra pixels don't show
     const BLOOM_LEVELS = 5;
     const MAX_WAVES = 10;
@@ -3247,6 +3383,31 @@
         vec2 p = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2);
         vUv = p;
         gl_Position = vec4(p * 2. - 1., 0., 1.);
+      }`;
+
+    // Height of the board at a point. Everything standing on it goes through this in
+    // the vertex shader, so the whole world rides the ground. surface() further down
+    // is the same function for the few things JS has to place itself.
+    // uShape is the sector's terrain: dome, half-pipe, swell, saddle.
+    const GLSL_SURFACE = `
+      uniform vec4 uWave[${MAX_WAVES}], uWell[${MAX_WELLS}], uShape;
+      uniform int uWaves, uWells;
+      uniform float uGround, uClock, uThump;
+      float surface(vec2 p) {
+        if (uGround < .5) return 0.;
+        vec2 c = (p - 270.) / 270.;
+        float h = uShape.x * (1. - dot(c, c) * .5) + uShape.y * c.x * c.x + uShape.w * (c.x * c.x - c.y * c.y)
+          + uShape.z * sin(p.x * .021 + uClock * 1.5) * cos(p.y * .017 + uClock * 1.1)
+          + uThump * 5. * cos(length(c) * 7.);
+        for (int i = 0; i < uWaves; i++) {
+          float x = (distance(p, uWave[i].xy) - uWave[i].z) / 26.;
+          h += exp(-x * x) * uWave[i].w * 42.;
+        }
+        for (int i = 0; i < uWells; i++) {
+          vec2 v = p - uWell[i].xy;
+          h -= uWell[i].w * 150. / (1. + dot(v, v) / 2400.);
+        }
+        return clamp(h, -150., 110.) * smoothstep(150., 10., length(max(abs(p - 270.) - 270., 0.)));
       }`;
 
     // A flight down an infinite nebula-lined tunnel. Fever folds it into a
@@ -3286,17 +3447,23 @@
 
     // The board: a slab of dark glass over the tunnel. Shockwaves and singularities
     // bend the actual grid lines.
+    const BOARD_CELLS = 60;
     const BOARD_VS = `
-      uniform mat3 uH; uniform vec2 uView; out vec2 vP;
+      uniform mat3 uH; uniform vec3 uUp; uniform vec2 uView;
+      out vec2 vP; out vec3 vN;
+      ${GLSL_SURFACE}
       void main() {
-        vec2 c = vec2((gl_VertexID & 1) * 2 - 1, (gl_VertexID & 2) - 1);
-        vP = 270. + c * 310.;
-        vec3 h = uH * vec3(vP, 1.);
-        gl_Position = vec4(2. * h.x / uView.x - h.z, h.z - 2. * h.y / uView.y, 0., h.z);
+        // One strip per instance, far edge first, so near slopes paint over far ones.
+        vP = vec2(gl_VertexID >> 1, gl_InstanceID + (gl_VertexID & 1)) / ${BOARD_CELLS}. * 620. - 40.;
+        float h = surface(vP);
+        vN = normalize(vec3(h - surface(vP + vec2(7., 0.)), h - surface(vP + vec2(0., 7.)), 7.));
+        vec3 q = uH * vec3(vP, 1.) + uUp * h;
+        gl_Position = vec4(2. * q.x / uView.x - q.z, q.z - 2. * q.y / uView.y, 0., q.z);
       }`;
 
     const BOARD_FS = `
-      in vec2 vP; out vec4 o;
+      in vec2 vP; in vec3 vN; out vec4 o;
+      uniform sampler2D uInk, uFlow;
       uniform float uTime, uBeat, uFever, uBoss, uHeat, uHold;
       uniform vec4 uWave[${MAX_WAVES}], uWell[${MAX_WELLS}];
       uniform int uWaves, uWells;
@@ -3304,7 +3471,9 @@
       uniform vec3 uB, uC;
       ${GLSL_NOISE}
       void main() {
-        vec2 g = vP;
+        vec2 g = vP, pool = vP / 540.;
+        vec2 flow = texture(uFlow, pool).xy;
+        g -= flow * 5.;
         for (int i = 0; i < uWaves; i++) {
           vec2 v = vP - uWave[i].xy; float l = length(v) + .01, x = (l - uWave[i].z) / 30.;
           g -= v / l * exp(-x * x) * uWave[i].w * 16.;
@@ -3329,6 +3498,19 @@
         vec2 d2 = abs(vP - 270.) - 262.;
         float box = length(max(d2, 0.)) + min(max(d2.x, d2.y), 0.) - 8.;
         float inside = 1. - smoothstep(-.6, .6, box);
+        // Liquid neon under the glass, brightest where it's thickest.
+        // Lit off its own thickness, so the eddies have ridges and catch the light.
+        vec3 ink = texture(uInk, pool).rgb, w3 = vec3(.35, .4, .25);
+        float ex = dot(texture(uInk, pool + vec2(.005, 0.)).rgb - texture(uInk, pool - vec2(.005, 0.)).rgb, w3);
+        float ey = dot(texture(uInk, pool + vec2(0., .005)).rgb - texture(uInk, pool - vec2(0., .005)).rgb, w3);
+        float thick = dot(ink, w3);
+        float ridge = clamp((ex * .6 + ey * .8) * 7. / (.12 + thick), -1., 1.4);
+        ink /= 1. + thick * 2.4;
+        c += ink * (.78 + .66 * ridge) + (ink * .5 + .5) * pow(max(0., ridge - .6), 2.) * thick / (.3 + thick) * .4;
+        // The lie of the land.
+        float slope = dot(normalize(vN), normalize(vec3(-.35, -.6, .72)));
+        c += (uC * .55 + uB * .35) * max(0., slope - .74) * 1.5;
+        c *= .72 + .28 * smoothstep(.2, .75, slope);
         vec3 col = c * inside;
         float edge = abs(box - 4.);
         float ang = atan(vP.y - 270., vP.x - 270.) / 6.28318;
@@ -3352,6 +3534,9 @@
       layout(location = 3) in vec2 lift;     // height of each end above the board
       uniform mat3 uH; uniform vec3 uUp; uniform vec2 uView; uniform float uScale;
       out vec2 vL; flat out vec4 vPrm, vTint; flat out vec3 vAxis;
+      ${GLSL_SURFACE}
+      // Anything far below the board is scenery, not standing on it.
+      float ground(vec2 p, float z) { return z < -150. ? z : z + surface(p); }
       const float NEAR = .14;
       void main() {
         vec2 c = vec2((gl_VertexID & 1) * 2 - 1, (gl_VertexID & 2) - 1);
@@ -3365,12 +3550,12 @@
             float a = seg.z + seg.w * (c.x * .5 + .5), band = prm.z * 4.;
             vL = vec2(cos(a), sin(a)) * (c.y < 0. ? max(0., prm.x - band) : (prm.x + band) / cos(seg.w * .5));
           }
-          h = uH * vec3(seg.xy + vL, 1.) + uUp * lift.x;
+          h = uH * vec3(seg.xy + vL, 1.) + uUp * ground(seg.xy + vL, lift.x);
         } else {
           // Everything else faces the camera: project both ends, then build the
           // quad around them on screen. An end behind the lens is slid along the
           // segment to just in front of it.
-          vec3 A = uH * vec3(seg.xy, 1.) + uUp * lift.x, B = uH * vec3(seg.zw, 1.) + uUp * lift.y;
+          vec3 A = uH * vec3(seg.xy, 1.) + uUp * ground(seg.xy, lift.x), B = uH * vec3(seg.zw, 1.) + uUp * ground(seg.zw, lift.y);
           vL = vec2(0.);
           if (A.z < NEAR && B.z < NEAR) { gl_Position = vec4(2., 2., 2., 1.); return; }
           if (A.z < NEAR) A = mix(A, B, (NEAR - A.z) / (B.z - A.z));
@@ -3474,6 +3659,71 @@
         c += 2. * (texture(uTex, vUv + uPx * vec2(-1, -1)).rgb + texture(uTex, vUv + uPx * vec2(1, -1)).rgb
           + texture(uTex, vUv + uPx * vec2(-1, 1)).rgb + texture(uTex, vUv + uPx).rgb);
         o = vec4(c / 12., 1.);
+      }`;
+
+    /* --- The pool: a small Navier-Stokes solver under the board ------------------
+       Velocity on a coarse grid, ink on a finer one. Each frame: add splats, spin up
+       the eddies, make the flow divergence-free, then carry everything along it. */
+    const FLOW_SIZE = 128;
+    const INK_SIZE = 384;
+    const PRESSURE_STEPS = 14;
+    const MAX_SPLATS = 16;
+    const FLOW_PX = `const vec2 dx = vec2(${1 / FLOW_SIZE}, 0.), dy = vec2(0., ${1 / FLOW_SIZE});`;
+
+    // uAt: centre, radius, outward push. uPush: velocity, or ink colour.
+    const SPLAT_FS = `
+      in vec2 vUv; out vec4 o;
+      uniform vec4 uAt[${MAX_SPLATS}]; uniform vec3 uPush[${MAX_SPLATS}]; uniform int uCount; uniform float uBlast;
+      void main() {
+        vec3 s = vec3(0.);
+        for (int i = 0; i < uCount; i++) {
+          vec2 d = (vUv - uAt[i].xy) / uAt[i].z;
+          s += exp(-dot(d, d)) * (uPush[i] + vec3(d, 0.) * uAt[i].w * uBlast);
+        }
+        o = vec4(s, 1.);
+      }`;
+
+    const ADVECT_FS = `
+      in vec2 vUv; out vec4 o; uniform sampler2D uTex, uFlow; uniform float uDt, uFade;
+      void main() { o = texture(uTex, vUv - uDt * texture(uFlow, vUv).xy) * uFade; }`;
+
+    const CURL_FS = `
+      in vec2 vUv; out vec4 o; uniform sampler2D uFlow; ${FLOW_PX}
+      void main() {
+        o = vec4(.5 * (texture(uFlow, vUv + dx).y - texture(uFlow, vUv - dx).y
+          - texture(uFlow, vUv + dy).x + texture(uFlow, vUv - dy).x), 0., 0., 1.);
+      }`;
+
+    const SWIRL_FS = `
+      in vec2 vUv; out vec4 o; uniform sampler2D uFlow, uCurl; uniform float uDt; ${FLOW_PX}
+      void main() {
+        vec2 f = .5 * vec2(abs(texture(uCurl, vUv + dy).x) - abs(texture(uCurl, vUv - dy).x),
+          abs(texture(uCurl, vUv - dx).x) - abs(texture(uCurl, vUv + dx).x));
+        f = f / (length(f) + 1e-4) * texture(uCurl, vUv).x * 14.;
+        o = vec4(clamp(texture(uFlow, vUv).xy + f * uDt, -4., 4.), 0., 1.);
+      }`;
+
+    const DIVERGENCE_FS = `
+      in vec2 vUv; out vec4 o; uniform sampler2D uFlow; ${FLOW_PX}
+      void main() {
+        vec2 c = texture(uFlow, vUv).xy;
+        float l = vUv.x < dx.x ? -c.x : texture(uFlow, vUv - dx).x, r = vUv.x > 1. - dx.x ? -c.x : texture(uFlow, vUv + dx).x;
+        float b = vUv.y < dy.y ? -c.y : texture(uFlow, vUv - dy).y, t = vUv.y > 1. - dy.y ? -c.y : texture(uFlow, vUv + dy).y;
+        o = vec4(.5 * (r - l + t - b), 0., 0., 1.);
+      }`;
+
+    const PRESSURE_FS = `
+      in vec2 vUv; out vec4 o; uniform sampler2D uTex, uDivergence; ${FLOW_PX}
+      void main() {
+        o = vec4((texture(uTex, vUv - dx).x + texture(uTex, vUv + dx).x + texture(uTex, vUv - dy).x + texture(uTex, vUv + dy).x
+          - texture(uDivergence, vUv).x) * .25, 0., 0., 1.);
+      }`;
+
+    const PROJECT_FS = `
+      in vec2 vUv; out vec4 o; uniform sampler2D uTex, uFlow; ${FLOW_PX}
+      void main() {
+        o = vec4(texture(uFlow, vUv).xy - vec2(texture(uTex, vUv + dx).x - texture(uTex, vUv - dx).x,
+          texture(uTex, vUv + dy).x - texture(uTex, vUv - dy).x), 0., 1.);
       }`;
 
     const FINAL_FS = `
@@ -3735,6 +3985,87 @@
       return gl.RGBA8;
     }
 
+    // Needs signed float targets. Without them the board just stays dry.
+    function buildPool() {
+      if (gpu.format === gl.RGBA8) return null;
+      const pair = (size, format) => ({ now: makeTarget(size, size, format), next: makeTarget(size, size, format) });
+      const pool = {
+        flow: pair(FLOW_SIZE, gl.RG16F), pressure: pair(FLOW_SIZE, gl.R16F), ink: pair(INK_SIZE, gpu.format),
+        curl: makeTarget(FLOW_SIZE, FLOW_SIZE, gl.R16F), divergence: makeTarget(FLOW_SIZE, FLOW_SIZE, gl.R16F)
+      };
+      const all = [pool.flow.now, pool.flow.next, pool.pressure.now, pool.pressure.next, pool.ink.now, pool.ink.next, pool.curl, pool.divergence];
+      gl.clearColor(0, 0, 0, 1);
+      for (const t of all) {
+        gl.bindFramebuffer(gl.FRAMEBUFFER, t.fbo);
+        if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) {
+          all.forEach(freeTarget);
+          while (gl.getError()) { /* drain */ }
+          return null;
+        }
+        gl.clear(gl.COLOR_BUFFER_BIT);
+      }
+      return Object.assign(pool, {
+        splat: buildProgram(FULLSCREEN_VS, SPLAT_FS), advect: buildProgram(FULLSCREEN_VS, ADVECT_FS),
+        curlOf: buildProgram(FULLSCREEN_VS, CURL_FS), swirl: buildProgram(FULLSCREEN_VS, SWIRL_FS),
+        divergenceOf: buildProgram(FULLSCREEN_VS, DIVERGENCE_FS), relax: buildProgram(FULLSCREEN_VS, PRESSURE_FS),
+        project: buildProgram(FULLSCREEN_VS, PROJECT_FS)
+      });
+    }
+
+    const splatAt = new Float32Array(MAX_SPLATS * 4);
+    const splatPush = new Float32Array(MAX_SPLATS * 3);
+
+    function stepPool(dt) {
+      const p = gpu.pool;
+      const { flow, pressure, ink } = p;
+      const pass = (program, target, textures, set) => {
+        const u = useProgram(program);
+        drawTo(target);
+        Object.entries(textures).forEach(([name, t], i) => bindTexture(i, t.tex, u[name]));
+        if (set) set(u);
+        gl.drawArrays(gl.TRIANGLES, 0, 3);
+      };
+      const flip = d => { [d.now, d.next] = [d.next, d.now]; };
+
+      gl.enable(gl.BLEND);
+      gl.blendFunc(gl.ONE, gl.ONE);
+      while (splats.length) {
+        const batch = splats.splice(0, MAX_SPLATS);
+        batch.forEach((s, i) => splatAt.set([s.x / VIEW, s.y / VIEW, s.r / VIEW, s.blast], i * 4));
+        const load = (u, push, blast) => {
+          batch.forEach((s, i) => splatPush.set(push(s), i * 3));
+          gl.uniform4fv(u.uAt, splatAt);
+          gl.uniform3fv(u.uPush, splatPush);
+          gl.uniform1i(u.uCount, batch.length);
+          gl.uniform1f(u.uBlast, blast);
+        };
+        pass(p.splat, flow.now, {}, u => load(u, s => [s.vx, s.vy, 0], 1));
+        pass(p.splat, ink.now, {}, u => load(u, s => [s.c.r * s.ink, s.c.g * s.ink, s.c.b * s.ink], 0));
+      }
+      gl.disable(gl.BLEND);
+
+      pass(p.curlOf, p.curl, { uFlow: flow.now });
+      pass(p.swirl, flow.next, { uFlow: flow.now, uCurl: p.curl }, u => gl.uniform1f(u.uDt, dt));
+      flip(flow);
+      pass(p.divergenceOf, p.divergence, { uFlow: flow.now });
+      for (let i = 0; i < PRESSURE_STEPS; i++) {
+        pass(p.relax, pressure.next, { uTex: pressure.now, uDivergence: p.divergence });
+        flip(pressure);
+      }
+      pass(p.project, flow.next, { uTex: pressure.now, uFlow: flow.now });
+      flip(flow);
+      pass(p.advect, flow.next, { uTex: flow.now, uFlow: flow.now }, u => {
+        gl.uniform1f(u.uDt, dt);
+        gl.uniform1f(u.uFade, Math.exp(-dt * 0.6));
+      });
+      flip(flow);
+      pass(p.advect, ink.next, { uTex: ink.now, uFlow: flow.now }, u => {
+        gl.uniform1f(u.uDt, dt);
+        gl.uniform1f(u.uFade, Math.exp(-dt * 0.85));
+      });
+      flip(ink);
+    }
+
     // Returns false if this machine can't do it, in which case LOW is all there is.
     function initGpu() {
       gl = gl || glCanvas.getContext('webgl2', {
@@ -3751,6 +4082,9 @@
           gl.vertexAttribPointer(i, i < 3 ? 4 : 2, gl.FLOAT, false, FLOATS * 4, i * 16);
           gl.vertexAttribDivisor(i, 1);
         }
+        const dry = makeTarget(2, 2, gl.RGBA8);      // stands in for the pool when there isn't one
+        gl.clearColor(0, 0, 0, 1);
+        gl.clear(gl.COLOR_BUFFER_BIT);
         const atlas = gl.createTexture();
         gl.bindTexture(gl.TEXTURE_2D, atlas);
         gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, iconSheet);
@@ -3758,7 +4092,7 @@
         gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
 
         gpu = {
-          buffer, vao, atlas,
+          buffer, vao, atlas, dry,
           emptyVao: gl.createVertexArray(),
           tunnel: buildProgram(FULLSCREEN_VS, TUNNEL_FS),
           copy: buildProgram(FULLSCREEN_VS, COPY_FS),
@@ -3769,6 +4103,7 @@
           final: buildProgram(FULLSCREEN_VS, FINAL_FS),
           format: pickFormat()
         };
+        gpu.pool = buildPool();
       } catch (e) {
         console.error(e);
         gpu = null;
@@ -3847,9 +4182,10 @@
     }
 
     // Draws everything put() has collected and starts a new batch.
-    function flushInstances() {
+    function flushInstances(grounded = true) {
       if (!instCount) return;
       const u = useProgram(gpu.prim);
+      loadGround(u, grounded);
       gl.uniformMatrix3fv(u.uH, false, H);
       gl.uniform3fv(u.uUp, up);
       gl.uniform1f(u.uScale, view.scale * lens.zoom);
@@ -3863,8 +4199,7 @@
       instCount = 0;
     }
 
-    // World -> CSS pixels. Mirrors lensTransform() below, which is the same camera
-    // as a CSS transform for the text canvas on the rig.
+    // Builds the world -> screen matrix for a camera.
     function updateHomography(l) {
       const s = l.zoom * view.scale, d = PERSPECTIVE * view.scale;
       const cr = Math.cos(l.rot) * s, sr = Math.sin(l.rot) * s;
@@ -3889,11 +4224,41 @@
       H[8] = 1 - (l.focusX * H[2] + l.focusY * H[5]);
     }
 
-    function lensTransform(l) {
-      const px = n => `${n.toFixed(2)}px`;
-      return `translate(${px(l.x)}, ${px(l.y)}) perspective(${px(PERSPECTIVE * view.scale)}) `
-        + `rotateX(${l.pitch.toFixed(4)}rad) rotateY(${l.yaw.toFixed(4)}rad) rotate(${l.rot.toFixed(4)}rad) scale(${l.zoom.toFixed(4)}) `
-        + `translate(${px((VIEW / 2 - l.focusX) * view.scale)}, ${px((VIEW / 2 - l.focusY) * view.scale)})`;
+    // Same as surface() in the shaders.
+    function surface(x, y) {
+      const cx = (x - VIEW / 2) / (VIEW / 2), cy = (y - VIEW / 2) / (VIEW / 2);
+      let h = shape[0] * (1 - (cx * cx + cy * cy) * 0.5) + shape[1] * cx * cx + shape[3] * (cx * cx - cy * cy)
+        + shape[2] * Math.sin(x * 0.021 + fxTime * 1.5) * Math.cos(y * 0.017 + fxTime * 1.1)
+        + beat * 5 * Math.cos(Math.hypot(cx, cy) * 7);
+      for (let i = Math.max(0, waves.length - MAX_WAVES); i < waves.length; i++) {
+        const w = waves[i];
+        const d = (Math.hypot(x - w.x, y - w.y) - w.r) / 26;
+        h += Math.exp(-d * d) * wavePower(w) * 42;
+      }
+      for (let i = 0; i < Math.min(wells.length, MAX_WELLS); i++) {
+        const w = wells[i];
+        h -= wellPower(w) * 150 / (1 + ((x - w.x) ** 2 + (y - w.y) ** 2) / 2400);
+      }
+      const off = Math.hypot(Math.max(Math.abs(x - VIEW / 2) - VIEW / 2, 0), Math.max(Math.abs(y - VIEW / 2) - VIEW / 2, 0));
+      const t = Math.max(0, Math.min(1, (150 - off) / 140));
+      return Math.max(-150, Math.min(110, h)) * t * t * (3 - 2 * t);
+    }
+
+    // World -> CSS pixels. `w` is depth: below 1 is nearer than the board.
+    function project(x, y, z = 0) {
+      const w = H[2] * x + H[5] * y + H[8] + up[2] * z;
+      return { x: (H[0] * x + H[3] * y + H[6] + up[0] * z) / w, y: (H[1] * x + H[4] * y + H[7] + up[1] * z) / w, w };
+    }
+
+    const wavePower = w => calm ? 0 : w.life * Math.min(1, w.max / 420);
+    const wellPower = w => calm ? 0 : wellStrength(w);
+
+    function loadGround(u, on = true) {
+      loadDistortion(u, false);
+      gl.uniform4fv(u.uShape, shape);
+      gl.uniform1f(u.uGround, on ? 1 : 0);
+      gl.uniform1f(u.uClock, fxTime);
+      gl.uniform1f(u.uThump, beat);
     }
 
     // Loads the live waves and wells into the uniform arrays, in world units for
@@ -3902,22 +4267,22 @@
       const n = Math.min(waves.length, MAX_WAVES);
       const zoom = view.scale * lens.zoom;
       const place = (out, i, x, y) => {
-        const w = H[2] * x + H[5] * y + H[8];
-        out[i * 4] = onScreen ? (H[0] * x + H[3] * y + H[6]) / w : x;
-        out[i * 4 + 1] = onScreen ? (H[1] * x + H[4] * y + H[7]) / w : y;
+        const at = onScreen ? project(x, y) : { x, y };
+        out[i * 4] = at.x;
+        out[i * 4 + 1] = at.y;
       };
       for (let i = 0; i < n; i++) {
         const w = waves[waves.length - 1 - i];
-        const power = w.life * Math.min(1, w.max / 420);
+        const power = wavePower(w);
         place(waveUniform, i, w.x, w.y);
         waveUniform[i * 4 + 2] = w.r * (onScreen ? zoom : 1);
-        waveUniform[i * 4 + 3] = calm ? 0 : onScreen ? power * 30 * view.scale : power;
+        waveUniform[i * 4 + 3] = onScreen ? power * 30 * view.scale : power;
       }
       const m = Math.min(wells.length, MAX_WELLS);
       for (let i = 0; i < m; i++) {
         place(wellUniform, i, wells[i].x, wells[i].y);
         wellUniform[i * 4 + 2] = 42 * zoom;
-        wellUniform[i * 4 + 3] = calm ? 0 : wellStrength(wells[i]);
+        wellUniform[i * 4 + 3] = wellPower(wells[i]);
       }
       gl.uniform4fv(u.uWave, waveUniform);
       gl.uniform4fv(u.uWell, wellUniform);
@@ -3935,6 +4300,8 @@
       instCount = 0;
       gl.disable(gl.BLEND);
       gl.bindVertexArray(gpu.emptyVao);
+      if (gpu.pool) stepPool(Math.min(0.033, poolTime));
+      poolTime = 0;
 
       let u = useProgram(gpu.tunnel);
       drawTo(tunnel);
@@ -3966,7 +4333,7 @@
       starLens.y = lens.y;
       updateHomography(starLens);
       drawStars();
-      flushInstances();
+      flushInstances(false);
       updateHomography(lens);
       drawBackdrop(GPU_PEN);
       flushInstances();
@@ -3981,11 +4348,14 @@
       gl.uniform1f(u.uBoss, mood.boss);
       gl.uniform1f(u.uHeat, mood.heat);
       gl.uniform1f(u.uHold, mood.hold);
+      gl.uniform3fv(u.uUp, up);
+      bindTexture(0, (gpu.pool ? gpu.pool.ink.now : gpu.dry).tex, u.uInk);
+      bindTexture(1, (gpu.pool ? gpu.pool.flow.now : gpu.dry).tex, u.uFlow);
       gl.uniform2f(u.uHead, headX, headY);
       gl.uniform3fv(u.uB, palette.b);
       gl.uniform3fv(u.uC, palette.c);
-      loadDistortion(u, false);
-      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+      loadGround(u);
+      gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, (BOARD_CELLS + 1) * 2, BOARD_CELLS);
 
       drawWorld(GPU_PEN);
       drawParticles();
@@ -4028,8 +4398,8 @@
       gl.uniform1f(u.uHold, mood.hold);
       gl.uniform1f(u.uDead, mood.dead);
       gl.uniform1f(u.uShatter, calm ? 0 : cam.shatter);
-      const iw = H[2] * cam.impactX + H[5] * cam.impactY + H[8];
-      gl.uniform2f(u.uImpact, (H[0] * cam.impactX + H[3] * cam.impactY + H[6]) / iw, (H[1] * cam.impactX + H[4] * cam.impactY + H[7]) / iw);
+      const impact = project(cam.impactX, cam.impactY);
+      gl.uniform2f(u.uImpact, impact.x, impact.y);
       gl.uniform1f(u.uFlash, calm ? 0 : Math.min(0.9, cam.flash));
       gl.uniform3f(u.uFlashColor, 0.55 + cam.flashColor.r * 0.45, 0.55 + cam.flashColor.g * 0.45, 0.55 + cam.flashColor.b * 0.45);
       loadDistortion(u, true);
@@ -4108,6 +4478,8 @@
     let headZ = 0;
     let hydraOut = 0;       // 0..1, how far the extra heads have grown
     let travel = 0;         // distance flown down the tunnel
+    const shape = new Float32Array(SECTORS[0].land);   // eased towards the sector's terrain
+    let leviHide = 0;       // 0..1, how far the ambient leviathan has dived
     const palette = { a: [...SECTORS[0].a], b: [...SECTORS[0].b], c: [...SECTORS[0].c] };
 
     // A body is a chain of overlapping spheres sampled along the path its cells
@@ -4218,9 +4590,10 @@
       headZ = bodyZ[0];
       const arched = snake.some(airborne);
       if (n > 6) drawWings(pen, n);
-      drawSerpentBody(pen, n, from, 11.5, bodyColor);
+      const girth = 11.5 + mood.fever * 2.5;
+      drawSerpentBody(pen, n, from, girth, bodyColor);
       if (from) {
-        if (arched) drawSerpentBody(pen, n, from, 11.5, bodyColor, true);
+        if (arched) drawSerpentBody(pen, n, from, girth, bodyColor, true);
         return;
       }
       if (mutations.has('mirror')) drawClone(pen, n);
@@ -4237,9 +4610,9 @@
       const c = bodyColor(0);
       if (hydraOut > 0.01) drawHydraHeads(pen, c, open);
       const flying = headZ > LIFTED;
-      const head = () => drawSerpentHead(pen, headX, headY, faceX, faceY, 1 + beat * 0.06, c, C.red, open, 1, headZ);
+      const head = () => drawSerpentHead(pen, headX, headY, faceX, faceY, 1 + beat * 0.06 + mood.fever * 0.22, c, C.red, open, 1, headZ);
       if (!flying) head();
-      if (arched) drawSerpentBody(pen, n, 0, 11.5, bodyColor, true);
+      if (arched) drawSerpentBody(pen, n, 0, girth, bodyColor, true);
       if (flying) {
         head();
         // Where it's going to come down.
@@ -4368,6 +4741,59 @@
       }
     }
 
+    function drawBreach(pen) {
+      const b = breach;
+      const mid = tileCentre(b.lane);
+      const at = s => b.row ? [b.way > 0 ? s : VIEW - s, mid] : [mid, b.way > 0 ? s : VIEW - s];
+      const [x0, y0] = at(0), [x1, y1] = at(VIEW);
+      if (clock < b.at) {
+        // The lane, filling up as time runs out, with chevrons running down it.
+        const p = 1 - (b.at - clock) / BREACH_WARN_MS;
+        const pulse = calm || lowGraphics ? 0.8 : 0.6 + 0.4 * Math.sin(clock * 0.02);
+        const edge = GRID * 1.5, ex = b.row ? 0 : edge, ey = b.row ? edge : 0;
+        for (const s of [-1, 1]) pen.rod(x0 + ex * s, y0 + ey * s, x1 + ex * s, y1 + ey * s, 1.6, C.red, pulse, 2, 3);
+        pen.rod(x0, y0, x0 + (x1 - x0) * p, y0 + (y1 - y0) * p, edge, C.red, 0.13 + 0.14 * p, 0, -edge * 0.8);
+        for (let i = 0; i < 6; i++) {
+          const s = (i / 6 + clock * 0.0006) % 1 * VIEW;
+          const [tx, ty] = at(s), [wx, wy] = at(s - 18);
+          for (const k of [-1, 1]) pen.rod(tx, ty, wx + ex * k * 0.7, wy + ey * k * 0.7, 2.6, C.orange, pulse, 2, 4);
+        }
+        return;
+      }
+      // One long leap: up over the near edge, along the board, down over the far one.
+      const nose = breachNose(), n = 58;
+      const spine = k => {
+        const s = nose - k * (BREACH_LENGTH / (n - 1));
+        const u = Math.max(0, Math.min(1, (s + 6) / (TILES + 12)));
+        const [x, y] = at((s + 0.5) * GRID);
+        return [x, y, -250 + 292 * Math.pow(Math.sin(u * Math.PI), 0.42)];
+      };
+      for (let i = n - 1; i >= 0; i--) {
+        const [x, y, z] = spine(i);
+        if (z < -140) continue;
+        const taper = Math.min(1, 0.2 + (n - 1 - i) * 0.05);
+        const r = BREACH_RADIUS * taper * (i % 3 ? 0.93 : 1.05);
+        const c = leviColors[i];
+        const band = i % 6 < 3 ? 1 : 0.5;
+        c.r = palette.b[0] * band;
+        c.g = palette.b[1] * band;
+        c.b = palette.b[2] * band;
+        c.css = `rgb(${c.r * 255 | 0}, ${c.g * 255 | 0}, ${c.b * 255 | 0})`;
+        pen.shadow(x, y + 10, r * 1.7, 0.6);
+        pen.orb(x, y, r, c, 1, 1.4, z);
+        if (i % 3 === 0) {
+          const sx = b.row ? 0 : 1, sy = b.row ? 1 : 0;
+          for (const s of [-1, 1]) pen.rod(x, y, x + sx * s * r * 1.5, y + sy * s * r * 1.5, 5 * taper, C.ice, 1, 1, z + r * 0.3, z + r * 1.25);
+          pen.glow(x, y, r * 0.55, C.cyan, 0.9, z + r);
+        }
+      }
+      const [x, y, z] = spine(0);
+      if (z > -140) {
+        const dx = b.row ? b.way : 0, dy = b.row ? 0 : b.way;
+        drawSerpentHead(pen, x, y, dx, dy, 3.5, leviColors[0], C.red, 0.6 + Math.sin(fxTime * 14) * 0.25, 1, z);
+      }
+    }
+
     function drawMonolith(pen, m) {
       const x = tileCentre(m.x), y = tileCentre(m.y);
       if (!m.up) {
@@ -4455,12 +4881,14 @@
         pen.glow(w.x, w.y, 190 * s, C.purple, 0.5 * s);
         pen.hole(w.x, w.y, 78 * s, C.purple, Math.min(1, s * 1.5));
       }
+      if (breach && clock < breach.at) drawBreach(pen);
       for (const m of monoliths) drawMonolith(pen, m);
       for (const f of foods) drawFood(pen, f);
       for (const p of pods) drawPod(pen, p);
       if (boss) drawBoss(pen);
       drawSnake(pen);
       for (const k of seekers) drawSeeker(pen, k);
+      if (breach && clock >= breach.at) drawBreach(pen);
       for (const s of bolts) {
         const z = 20 + Math.sin(Math.min(1, s.age / 30) * Math.PI) * 80;
         pen.glow(s.x, s.y, 26, s.c, 1, z);
@@ -4558,10 +4986,11 @@
     let leviPhase = 0;
 
     function drawLeviathan(pen) {
+      if (leviHide > 0.97) return;
       const at = a => [
         VIEW / 2 + Math.cos(a) * 930,
         VIEW / 2 + Math.sin(a * 2) * 380,
-        -560 + Math.sin(a) * 190
+        -560 + Math.sin(a) * 190 - leviHide * 900
       ];
       let px = 0, py = 0;
       for (let i = LEVI_SAMPLES - 1; i >= 0; i--) {
@@ -4569,7 +4998,7 @@
         const taper = Math.min(1, 0.12 + (LEVI_SAMPLES - 1 - i) * 0.035);
         const r = 66 * taper * (i % 3 ? 0.92 : 1.06);
         // Lit by the sector, banded, and dimmed by distance.
-        const c = leviColors[i], band = i % 6 < 3 ? 1 : 0.45, dim = (0.34 + (z + 750) / 1100) * (1 + beat * 0.25);
+        const c = leviColors[i], band = i % 6 < 3 ? 1 : 0.45, dim = Math.max(0, 0.34 + (z + 750) / 1100) * (1 + beat * 0.25);
         for (const [k, j] of [['r', 0], ['g', 1], ['b', 2]]) {
           const body = palette.b[j] * band + palette.a[j] * (1 - band);
           c[k] = (body + ((j ? 0.05 : 1) - body) * mood.boss * 0.7) * dim;
@@ -4750,6 +5179,19 @@
       return gameOver && deadFor > 420 ? 'dead' : '';
     }
 
+    // Where a label for a point on the board goes on the text canvas, and how big.
+    // It stands on the moving ground and is kept inside the canvas.
+    function labelSpot(x, y, halfWidth) {
+      if (lowGraphics) return { x, y, s: 1 };
+      const p = project(x, y, surface(x, y) + 14);
+      const s = Math.max(0.6, Math.min(1.5, lens.zoom / Math.max(0.2, p.w), (VIEW / 2 - 6) / halfWidth));
+      const half = Math.min(VIEW / 2, halfWidth * s + 4);
+      return {
+        x: Math.max(half, Math.min(VIEW - half, (p.x - view.x) / view.scale + VIEW / 2)),
+        y: Math.max(18, Math.min(VIEW - 8, (p.y - view.y) / view.scale + VIEW / 2)), s
+      };
+    }
+
     // In ULTRA this canvas holds nothing but text, so it's only touched on frames
     // where the text changes. LOW repaints it every frame because the board is on
     // it too.
@@ -4763,12 +5205,13 @@
       for (const t of floatingTexts) {
         const pop = lowGraphics ? 1 : 1 + Math.max(0, t.life - 0.85) / 0.15 * (FLOAT_TEXT_POP - 1);
         ctx.globalAlpha = Math.min(1, t.life * 2);
-        ctx.drawImage(t.sprite, t.x - t.w / 2 * pop, t.y - t.size * 1.2 * pop, t.w * pop, t.h * pop);
+        const at = labelSpot(t.x, t.y, t.w / 2 * pop), k = pop * at.s;
+        ctx.drawImage(t.sprite, at.x - t.w / 2 * k, at.y - t.size * 1.2 * k, t.w * k, t.h * k);
       }
       ctx.globalAlpha = 1;
       for (const p of pods) {
-        const x = Math.max(80, Math.min(VIEW - 80, tileCentre(p.x)));
-        p.labels.forEach((l, i) => ctx.drawImage(l.sprite, x - l.w / 2, tileCentre(p.y) - 62 + i * 19, l.w, l.h));
+        const at = labelSpot(tileCentre(p.x), tileCentre(p.y), 100);
+        p.labels.forEach((l, i) => ctx.drawImage(l.sprite, at.x - l.w / 2, at.y - 62 + i * 19, l.w, l.h));
       }
       if (menu) {
         ctx.save();
@@ -4784,7 +5227,6 @@
        ========================================================================= */
     const rig = $('rig-container');
     // Centre of the board in CSS px and its size relative to the 540-unit world.
-    // Measured from layout, so the camera transform on the rig doesn't feed back.
     const view = { x: 0, y: 0, scale: 1 };
     let layoutDirty = true;
 
@@ -4978,6 +5420,13 @@
         palette.b[i] = ease(palette.b[i], s.b[i], 0.03);
         palette.c[i] = ease(palette.c[i], s.c[i], 0.03);
       }
+      // The last sector can't make up its mind.
+      const restless = sector % SECTORS.length === SECTORS.length - 1;
+      for (let i = 0; i < 4; i++) {
+        const goal = restless ? s.land[i] * Math.sin(fxTime * 0.5) + [40, 34, 0, 0][i] * Math.sin(fxTime * 0.31 + i * 2) : s.land[i];
+        shape[i] = ease(shape[i], calm ? 0 : goal, 0.022);
+      }
+      leviHide = ease(leviHide, breach ? 1 : 0, 0.045);
 
       cam.shake *= realFalloff(0.88);
       if (cam.shake < 0.2) cam.shake = 0;
@@ -5038,7 +5487,25 @@
       travel += (0.008 + (gameStarted && !gameOver ? speedScale() * 0.007 : 0) + mood.fever * 0.025 + cam.warp * 0.09) * step;
       updateStars(step);
       if (gameStarted && !gameOver) shedSparks(step);
+      poolTime += dt / 1000;
+      if (isRunning()) stirPool(step);
       updateParticles(step, falloff(0.94));
+    }
+
+    // Everything that moves drags the liquid along with it.
+    function stirPool(step) {
+      const speed = 0.35 + speedScale() * 0.3;
+      if (headZ < LIFTED) ink(headX, headY, faceX * speed * step, faceY * speed * step, 15, bodyColor(0), (0.3 + mood.fever * 0.2) * step);
+      // The body sways it from side to side, which is what curls the wake.
+      const back = snake[Math.min(3, snake.length - 1)], sway = Math.sin(fxTime * 13) * 0.55 * step;
+      if (onBoard(back.x, back.y)) ink(tileCentre(back.x), tileCentre(back.y), -faceY * sway, faceX * sway, 13, bodyColor(8), 0.1 * step);
+      if (mutations.has('mirror')) ink(VIEW - headX, VIEW - headY, -faceX * speed * step, -faceY * speed * step, 15, C.purple, 0.22 * step);
+      if (boss && onBoard(boss.body[0].x, boss.body[0].y)) {
+        ink(tileCentre(boss.body[0].x), tileCentre(boss.body[0].y), boss.dir.x * 0.6 * step, boss.dir.y * 0.6 * step, 22, boss.color, 0.22 * step);
+      }
+      for (const k of seekers) ink(tileCentre(k.x), tileCentre(k.y), (k.x - k.fromX) * 0.12 * step, (k.y - k.fromY) * 0.12 * step, 12, C.red, 0.1 * step);
+      // A singularity drains the pool into itself.
+      for (const w of wells) ink(w.x, w.y, 0, 0, 95, C.purple, 0.03 * wellStrength(w) * step, -0.5 * wellStrength(w) * step);
     }
 
     function shedSparks(step) {
@@ -5105,7 +5572,6 @@
 
     function render() {
       if (lowGraphics) {
-        writeStyle(rig, 'transform', 'rig', 'none');
         drawFlatBoard();
         ctx.lineCap = 'round';
         drawWorld(FLAT_PEN);
@@ -5125,7 +5591,6 @@
         lens.focusX = boom3d.focusX;
         lens.focusY = boom3d.focusY;
         renderGpu();
-        writeStyle(rig, 'transform', 'rig', lensTransform(lens));
       }
       drawOverlay();
     }
