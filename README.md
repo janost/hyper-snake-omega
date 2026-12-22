@@ -11,7 +11,7 @@
 [![Top language](https://img.shields.io/github/languages/top/janost/hyper-snake-omega?style=for-the-badge&color=ff0055&labelColor=120018)](index.html)
 
 [![ONE FILE](https://img.shields.io/badge/ONE_FILE-index.html-ff0055?style=for-the-badge&labelColor=120018)](index.html)
-[![LINES](https://img.shields.io/badge/LINES-5%2C146-ff5500?style=for-the-badge&labelColor=120018)](index.html)
+[![LINES](https://img.shields.io/badge/LINES-5%2C398-ff5500?style=for-the-badge&labelColor=120018)](index.html)
 [![DEPENDENCIES](https://img.shields.io/badge/DEPENDENCIES-0-00ff66?style=for-the-badge&labelColor=120018)](#-how-to-run-locally)
 [![BUILD STEP](https://img.shields.io/badge/BUILD_STEP-NONE-00ffff?style=for-the-badge&labelColor=120018)](#-how-to-run-locally)
 [![RENDERER](https://img.shields.io/badge/RENDERER-RAW_WEBGL2-ff0055?style=for-the-badge&labelColor=120018)](#-the-fx-pipeline)
@@ -22,7 +22,7 @@
 [![THROTTLE](https://img.shields.io/badge/THROTTLE-FULL_GAS-ffee00?style=for-the-badge&labelColor=120018)](#-100-vibe-coded-zero-breaks-full-gas)
 [![BRAKES](https://img.shields.io/badge/BRAKES-NOT_FITTED-00ffff?style=for-the-badge&labelColor=120018)](#-100-vibe-coded-zero-breaks-full-gas)
 
-[![TROPHIES](https://img.shields.io/badge/TROPHIES-67-ffee00?style=for-the-badge&labelColor=120018)](#-67-persistent-achievements)
+[![TROPHIES](https://img.shields.io/badge/TROPHIES-69-ffee00?style=for-the-badge&labelColor=120018)](#-69-persistent-achievements)
 [![AUDIO](https://img.shields.io/badge/AUDIO-100%25_SYNTHESIZED-bd00ff?style=for-the-badge&labelColor=120018)](#-hardcore-procedural-audio-engine-web-audio-api)
 [![BPM](https://img.shields.io/badge/BPM-150-ff0055?style=for-the-badge&labelColor=120018)](#-hardcore-procedural-audio-engine-web-audio-api)
 [![GRID](https://img.shields.io/badge/GRID-20x20-00ff66?style=for-the-badge&labelColor=120018)](#-it-scales-to-anything-you-throw-at-it)
@@ -82,7 +82,7 @@ Nothing here is a sprite. Nothing here is an MP3. **Every pixel and every sound 
 | ⚡ | **Laser Cross-Beam** | 60 | LETHAL | Dual laser beams down the full row and column you ate on, and **every other core in the crossfire gets zapped and cashed out** at your current multiplier. |
 | ☢️ | **Thermonuclear Nuke** | 100 | APOCALYPTIC | Whiteout flash, 4-corner lightning, and **the blast blows off the back third of your tail**, +5 per scorched segment. A relief valve when the board is choking you, and a hazard when you're chasing length. |
 | 🌌 | **Black Hole Singularity** | 150 | COSMIC EXTINCTION | **Drags every other core on the board up to 5 tiles toward your head.** Line up the feast, then eat your way through it. |
-| 🐲 | **Hydra Core** | 80 | MYTHOLOGICAL | **Grows two more heads for 8 seconds.** Everything within 3 tiles either side of you gets eaten as you pass. |
+| 🐲 | **Hydra Core** | 80 | MYTHOLOGICAL | **Grows two more heads for 6 seconds.** Everything within 3 tiles either side of you gets eaten as you pass. |
 | ⏱️ | **Chrono Core** | 70 | ILLEGAL | **The world drops to half speed for 5 seconds.** Combo window, fuses, bosses, the music, all of it. |
 | ☄️ | **Meteor Core** | 120 | EXTINCTION LEVEL | **Seven meteors come down across the board**, each one leaving a fresh core in its crater. Bosses do not enjoy it. |
 | Ω | **Omega Core** | 250 | END OF ALL THINGS | Rare, 5-second fuse, cycles the whole rainbow. **Detonates every other core on the board at once.** The big red button. |
@@ -103,7 +103,7 @@ Hit **SPACE** and the snake breathes fire: a three-tile-wide jet from your face 
 - It takes 8 HP off a boss.
 - **It burns through your own body.** Boxed yourself in? Cut your way out.
 
-You start with one charge, hold up to three, and earn one for every 6 cores.
+You start with one charge, hold up to three, and earn one for every 8 cores.
 
 **Save up all three, get into Fever, then press it.** That's a **HYPERNOVA**: every charge at once in every direction, the whole board in one bite, 24 HP off a boss, and a cracked screen.
 
@@ -122,6 +122,8 @@ Hit **E** and the snake leaves the board. You're airborne for four tiles, over y
 ### 🕶️ BULLET TIME
 
 A fatal move doesn't kill you straight away. Time stops for a quarter of a second, the screen goes red, and if you steer out of it (or burn your way out) you lived, and you get paid for it.
+
+It saves you **once**, then needs 5 seconds to recharge. The 🕶️ gauge shows when it's back. Until then, a mistake is just a mistake.
 
 <details>
 <summary><b>🔬 Open the full-size shots</b></summary>
@@ -148,6 +150,18 @@ A fatal move doesn't kill you straight away. Time stops for a quarter of a secon
 
 ---
 
+## 🛸 THE BOARD FIGHTS BACK
+
+<img src="screenshots/webgl2/threats.webp" alt="Three red seekers closing in on the snake between a field of glowing monoliths, with one more about to rise" width="100%">
+
+- **Seekers** warp in on the edge and come for your head, one tile at a time. Touch one and you're dead. If one reaches your body instead, it **bites your tail off** from there back and halves your streak. Anything that explodes near them kills them.
+- **Monoliths** push up through the board and stay there. A ring marks the spot first. You can jump them, but only nukes, omegas, Dragon Breath, a slam or Fever will knock one down.
+- **Your streak gets harder to hold.** Every step takes 40ms off the time you have to eat again.
+
+Every sector brings more of both, and everything moves faster.
+
+---
+
 ## ⚔️ BOSS SERPENTS
 
 Eat enough and something notices. The siren goes off, the tunnel turns red, and a spined serpent slithers in from the far edge of the board.
@@ -160,8 +174,8 @@ Eat enough and something notices. The siren goes off, the tunnel turns red, and 
 
 </div>
 
-- **It hunts.** It steals your cores to heal, and from level 2 it spends half its time cutting you off.
-- **It shoots.** A red line marks the row or column you're on. Still there when it fires? Your streak gets cut in half.
+- **It hunts.** It steals your cores to heal 3 HP a piece, and from level 2 it spends half its time cutting you off.
+- **It shoots.** A red line marks the row or column you're on, and from level 2 it's both. Still there when it fires? Your streak gets cut in half.
 - **Eating is shooting.** Every core you set off sends a homing bolt at its head. The bigger the core, the harder it hits.
 - **Breathe on it**, drop meteors on it, or wall it in with your own body until it chokes.
 - **In Fever, ram it.** You go straight through and take the back half of it with you.
@@ -177,12 +191,12 @@ Then three pods land. **Eat one, keep it for the rest of the run.** The other tw
 | | MUTATION | WHAT IT DOES |
 |---|---|---|
 | 🪞 | **Shadow Clone** | A mirrored twin crosses the board opposite you, eating whatever it touches. |
-| 🔥 | **Phoenix Heart** | The next time you die, you don't. You go up in flames and come back in Fever. |
-| 🌩️ | **Storm Coils** | Lightning grabs the nearest core for you every 4.5 seconds. |
+| 🔥 | **Phoenix Heart** | The next time you die, you don't. You go up in flames and come back in Fever. Once per run. |
+| 🌩️ | **Storm Coils** | Lightning grabs the nearest core for you every 6 seconds. |
 | 🧨 | **Volatile Blood** | Plain cores set off everything within 2 tiles. |
-| 🧲 | **Magnetic Scales** | Cores within 6 tiles crawl towards your head. |
+| 🧲 | **Magnetic Scales** | Cores within 4 tiles crawl towards your head. |
 | 🧬 | **Twin Helix** | Dragon Breath fires out of both ends. |
-| ⚗️ | **Breath Reactor** | A breath charge every 4 cores instead of 6. |
+| ⚗️ | **Breath Reactor** | A breath charge every 5 cores instead of 8. |
 | 🦘 | **Gravity Boots** | Two more tiles of jump and a bigger slam. |
 | 💰 | **Midas Fangs** | Half as many points again. |
 | 🧊 | **Cold Blood** | Streaks last 1.5 seconds longer. |
@@ -196,19 +210,19 @@ Fill your Overdrive gauge to 100% and the game stops pretending it has rules.
 - 🚀 **Invulnerability** against wall crashes (warp through the grid edge).
 - 👻 **Immunity** against eating your own tail.
 - ⚡ **+2.0x Combo Multiplier** stacked on top of existing streaks.
-- ♾️ **FEVER FRENZY**: every bite during Fever puts up to 1.2 seconds back on the clock. The longer it burns, the less you get back.
+- ♾️ **FEVER FRENZY**: every bite during Fever puts up to 0.7 seconds back on the clock. The longer it burns, the less you get back.
 - 🌈 **Full-Spectrum Chromatic Dragon**, now with wings made of light and a kaleidoscope for a sky.
 - 💥 The bassline jumps an octave and every layer of the soundtrack comes in at once.
 
-For eight seconds (thirty, if you're good) you are not playing snake. You are a rainbow freight train with no brakes and the walls are a suggestion. Each Fever takes a little more to reach than the last one.
+For six seconds (twelve, if you're good) you are not playing snake. You are a rainbow freight train with no brakes and the walls are a suggestion. It smashes monoliths and seekers on contact. Each Fever takes a lot more to reach than the last one.
 
 ---
 
-## 🏆 67 PERSISTENT ACHIEVEMENTS
+## 🏆 69 PERSISTENT ACHIEVEMENTS
 
 Tracked live in the cyber-sidebar and saved across sessions via `localStorage`. The unlocks themselves are permanent. The ones marked **per run** have to be earned inside a single life and their counters reset the moment you respawn; the ones marked **lifetime** tally across every run you have ever played.
 
-Sixty-six of them are earnable. The sixty-seventh is what you get for taking the other sixty-six.
+Sixty-eight of them are earnable. The sixty-ninth is what you get for taking the other sixty-eight.
 
 - 🩸 **FIRST BLOOD** — Devour your first cyber-matter core.
 - ⚡ **HYPER VELOCITY** — Reach a 5x combo streak.
@@ -254,7 +268,7 @@ Sixty-six of them are earnable. The sixty-seventh is what you get for taking the
 - 💀 **SISYPHUS** — Die 100 times, **lifetime**.
 - ⛓️ **CHAIN REACTION** — Set off 3 more cores with a single bite.
 - Ω **OMEGA PROTOCOL** — Detonate an omega core.
-- ♾️ **FEVER ETERNAL** — Keep one Fever alive for 30 seconds.
+- ♾️ **FEVER ETERNAL** — Keep one Fever alive for 12 seconds.
 - ⚔️ **DRAGONSLAYER** — Slay a boss serpent.
 - 🗡️ **GODKILLER** — Slay 3 boss serpents, **per run**.
 - 🌋 **EDGE OF REALITY** — Break through to the OMEGA POINT sector.
@@ -276,6 +290,8 @@ Sixty-six of them are earnable. The sixty-seventh is what you get for taking the
 - 👾 **APEX ORGANISM** — Stack 5 mutations, **per run**.
 - 🐦 **BACK FROM THE ASHES** — Rise from the dead.
 - ✴️ **HYPERNOVA** — Breathe with 3 charges during Fever.
+- 🛸 **EXTERMINATOR** — Destroy 10 seekers, **per run**.
+- 🗿 **DEMOLITION** — Topple 10 monoliths, **per run**.
 - 🏆 **SINGULARITY COMPLETE** — Unlock every other trophy.
 
 ---
@@ -368,7 +384,7 @@ Same machine (Radeon Vega integrated graphics, 1080p, vsync off), before and aft
 
 No design doc. No sprint board. No tickets. No stand-up. No architecture review. No "let's circle back on the particle budget."
 
-I sat down, put the throttle on the floor and never lifted off it. The synth engine, the shader stack, the gravity wells, the boss brains, the 67-trophy tracker, the gamepad rumble curves, all of it got built in one continuous full-gas run on vibes alone. When something felt like it should exist, it went in. When it felt slow, it got faster. That was the entire process.
+I sat down, put the throttle on the floor and never lifted off it. The synth engine, the shader stack, the gravity wells, the boss brains, the 69-trophy tracker, the gamepad rumble curves, all of it got built in one continuous full-gas run on vibes alone. When something felt like it should exist, it went in. When it felt slow, it got faster. That was the entire process.
 
 The whole thing is still one file. That was never the plan, it just never stopped being true.
 
